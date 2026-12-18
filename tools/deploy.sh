@@ -27,5 +27,13 @@ echo "Installing to $HOST:$remote_root/ports/tombsnexus"
 tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf - tombsnexus \
     | "${SSH[@]}" "tar -xf - -C '$remote_root/ports'"
 "${SSH[@]}" "cat > '$launchers/TombsNexus.sh' && chmod +x '$launchers/TombsNexus.sh'" < "$stage/TombsNexus.sh"
+# PortMaster's installer would put the art into muOS's catalogue, named after
+# the launcher; installing around it means doing the same.
+catalogue='/run/muos/storage/info/catalogue/External - Ports'
+"${SSH[@]}" "[ -d '$catalogue' ]" || catalogue="$remote_root/MUOS/info/catalogue/External - Ports"
+for art in box:cover.png preview:screenshot.png; do
+    "${SSH[@]}" "mkdir -p '$catalogue/${art%%:*}' && cat > '$catalogue/${art%%:*}/TombsNexus.png'" \
+        < "$stage/tombsnexus/${art#*:}"
+done
 "${SSH[@]}" "sync"
 echo "Installed $(md5sum "$ROOT/out/tombsnexus.zip" | cut -d' ' -f1). Launch it from Ports."
