@@ -676,11 +676,25 @@ static void draw_pair(void)
     int y = top;
     Gfx_Text(qr_right, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, "Sign in with Steam");
     y += Gfx_Px(40);
-    y += Gfx_TextWrapped(
-        qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
-        m.qr_ok ? "Scan the code with your phone and sign in on Steam's page. "
-                  "This console signs in by itself once you have."
-                : "Asking the server to start a sign-in...");
+    if (m.qr_ok) {
+        // The Steam app's scanner takes only Steam's own app logins, and
+        // people reach for it on seeing "Steam": this is a web page.
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
+                             "1. Scan the code with your phone's camera and open "
+                             "the link in your browser.");
+        y += Gfx_Px(4);
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(18), COLOR_GOLD,
+                             "Not with the Steam app's scanner: it cannot open this link.");
+        y += Gfx_Px(12);
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
+                             "2. Sign in on Steam's page, as on the website.");
+        y += Gfx_Px(12);
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(17), COLOR_DIM,
+                             "This console signs in by itself once you have.");
+    } else {
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
+                             "Asking the server to start a sign-in...");
+    }
     y += Gfx_Px(16);
     if (m.qr_ok) {
         const int dots = (int)(SDL_GetTicks() / 500 % 4);
