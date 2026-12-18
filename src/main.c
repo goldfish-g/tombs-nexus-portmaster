@@ -677,30 +677,24 @@ static void draw_pair(void)
     // The heading is about the browser, not Steam: people who read "Steam"
     // reach for the Steam app's scanner, which cannot open this link.
     if (m.qr_ok) {
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(28), COLOR_GOLD,
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(36), COLOR_GOLD,
                              "Open this link in your phone's browser");
-        y += Gfx_Px(10);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
-                             "Scan the code with your camera app, then sign in "
-                             "there, as on the website.");
-        y += Gfx_Px(12);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(17), COLOR_DIM,
+        y += Gfx_Px(14);
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(28), COLOR_TEXT,
+                             "Scan with your camera app, then sign into Steam");
+        y += Gfx_Px(14);
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(24), COLOR_DIM,
                              "Not the Steam app: its scanner cannot open this link.");
-        y += Gfx_Px(12);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(17), COLOR_DIM,
-                             "This console signs in by itself once you have.");
-    } else {
-        Gfx_Text(qr_right, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, "Sign in");
-        y += Gfx_Px(40);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
-                             "Asking the server to start a sign-in...");
-    }
-    y += Gfx_Px(16);
-    if (m.qr_ok) {
+        y += Gfx_Px(14);
         const int dots = (int)(SDL_GetTicks() / 500 % 4);
-        char waiting[32];
-        snprintf(waiting, sizeof(waiting), "Waiting%.*s", dots, "...");
-        Gfx_Text(qr_right, y, Gfx_Px(19), COLOR_DIM, ALIGN_LEFT, waiting);
+        char waiting[64];
+        snprintf(waiting, sizeof(waiting), "Waiting for you to sign in%.*s", dots, "...");
+        Gfx_Text(qr_right, y, Gfx_Px(24), COLOR_DIM, ALIGN_LEFT, waiting);
+    } else {
+        Gfx_Text(qr_right, y, Gfx_Px(34), COLOR_GOLD, ALIGN_LEFT, "Sign in");
+        y += Gfx_Px(48);
+        Gfx_TextWrapped(qr_right, y, width, Gfx_Px(26), COLOR_TEXT,
+                        "Asking the server to start a sign-in...");
     }
 
     const ACTION actions[] = { ACTION_BACK };
