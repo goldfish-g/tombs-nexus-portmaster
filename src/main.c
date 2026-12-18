@@ -59,6 +59,7 @@ typedef enum {
     SCREEN_LEVEL,
     SCREEN_KEYBOARD,
     SCREEN_CONVERT,
+    SCREEN_DELETE_PROFILE,
     SCREEN_NO_TRX,
 } SCREEN;
 
@@ -167,8 +168,11 @@ static struct {
     char *picture_path;
     int scroll;
 
-    // The search keyboard.
-    char typed[48];
+    // The keyboard: for searching TRCustoms, or naming a profile.
+    bool naming; // a profile, rename_id
+    char *rename_id;
+    bool capitals;
+    char typed[128];
     int key_row;
     int key_col;
 
@@ -556,6 +560,34 @@ static void open_profiles(const GAME *const game)
     m.screen = SCREEN_PROFILES;
 }
 
+// The game's profiles again, keeping the one selected where it can.
+static void reload_profiles(const char *const keep_id)
+{
+    if (m.profiles_game.mod == NULL) {
+        return;
+    }
+    char *const keep = keep_id ? xstrdup(keep_id) : NULL;
+    const int previous = m.profile_selected;
+    Cloud_FreeProfiles(&m.profiles);
+    m.profiles = Cloud_ListProfiles(m.data_dir, m.profiles_game.mod);
+    // The rows are the profiles, then New profile.
+    m.profile_selected = previous <= m.profiles.count ? previous : m.profiles.count;
+    for (int i = 0; keep && i < m.profiles.count; i++) {
+        if (strcmp(m.profiles.items[i].id, keep) == 0) {
+            m.profile_selected = i;
+        }
+    }
+    free(keep);
+}
+
+// Takes a change to the profiles to the cloud now, when signed in.
+static void sync_soon(void)
+{
+    if (m.account != NULL && !Task_IsRunning()) {
+        start_refresh();
+    }
+}
+
 static GAME *profiles_game(void)
 {
     return m.profiles_game.mod ? &m.profiles_game : NULL;
@@ -733,6 +765,13 @@ static void finish_job(void)
                 set_status(true, "Saves did not sync: %s", m.io.sync.message);
             }
             load_mine();
+            if (m.screen == SCREEN_PROFILES && m.profile_selected < m.profiles.count) {
+                char *const id = xstrdup(m.profiles.items[m.profile_selected].id);
+                reload_profiles(id);
+                free(id);
+            } else if (m.screen == SCREEN_PROFILES) {
+                reload_profiles(NULL);
+            }
         } else {
             set_status(true, "Offline: %s", m.io.message);
         }
@@ -1044,6 +1083,7 @@ static void browse_action(const ACTION action)
         break;
     case ACTION_START:
         snprintf(m.typed, sizeof(m.typed), "%s", m.search);
+        m.naming = false;
         m.key_row = 0;
         m.key_col = 0;
         m.screen = SCREEN_KEYBOARD;
@@ -1147,6 +1187,69 @@ static const char *const KEY_ROWS[] = { "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123"
 #define KEY_ROW_COUNT 4
 #define KEY_COLS 10
 
+// How long what is typed may be: a search, or a profile's name as the cloud
+// keeps it.
+static size_t typed_limit(void)
+{
+    return m.naming ? 120 : 47;
+}
+
+// Takes off the last character typed, all of its bytes.
+static void delete_typed(void)
+{
+    size_t length = strlen(m.typed);
+    while (length > 0 && ((unsigned char)m.typed[length - 1] & 0xC0) == 0x80) {
+        length--;
+    }
+    if (length > 0) {
+        length--;
+    }
+    m.typed[length] = '\0';
+}
+
+// What is typed, without spaces around it.
+static void trim_typed(void)
+{
+    size_t end = strlen(m.typed);
+    while (end > 0 && m.typed[end - 1] == ' ') {
+        m.typed[--end] = '\0';
+    }
+    size_t start = 0;
+    while (m.typed[start] == ' ') {
+        start++;
+    }
+    memmove(m.typed, m.typed + start, strlen(m.typed + start) + 1);
+}
+
+static void sync_soon(void);
+static void reload_profiles(const char *keep_id);
+
+static void keyboard_done(void)
+{
+    trim_typed();
+    if (!m.naming) {
+        snprintf(m.search, sizeof(m.search), "%s", m.typed);
+        browse_reset();
+        m.screen = SCREEN_HOME;
+        return;
+    }
+    if (m.typed[0] == '\0') {
+        set_status(true, "A profile needs a name.");
+        return;
+    }
+    if (Task_IsRunning()) {
+        set_status(false, "One moment: the launcher is busy.");
+        return;
+    }
+    if (!Cloud_RenameProfile(m.data_dir, m.rename_id, m.typed)) {
+        set_status(true, "Could not rename the profile on the card.");
+        return;
+    }
+    reload_profiles(m.rename_id);
+    m.screen = SCREEN_PROFILES;
+    sync_soon();
+}
+
 static void keyboard_action(const ACTION action)
 {
     const size_t length = strlen(m.typed);
@@ -1164,37 +1267,36 @@ static void keyboard_action(const ACTION action)
         m.key_col = (m.key_col + 1) % KEY_COLS;
         break;
     case ACTION_CONFIRM:
-        if (length + 1 < sizeof(m.typed)) {
+        if (length < typed_limit() && length + 1 < sizeof(m.typed)) {
             const char key = KEY_ROWS[m.key_row][m.key_col];
-            m.typed[length] = (char)(key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key);
+            const bool lower = !(m.naming && m.capitals);
+            m.typed[length] = (char)(lower && key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key);
             m.typed[length + 1] = '\0';
         }
         break;
     case ACTION_ACCOUNT:
-        if (length > 0 && length + 1 < sizeof(m.typed) && m.typed[length - 1] != ' ') {
+        if (length > 0 && length < typed_limit() && length + 1 < sizeof(m.typed) && m.typed[length - 1] != ' ') {
             m.typed[length] = ' ';
             m.typed[length + 1] = '\0';
         }
         break;
+    case ACTION_TAB_LEFT:
+    case ACTION_TAB_RIGHT:
+        if (m.naming) {
+            m.capitals = !m.capitals;
+        }
+        break;
     case ACTION_BACK:
         if (length > 0) {
-            m.typed[length - 1] = '\0';
+            delete_typed();
         } else {
-            m.screen = SCREEN_HOME;
+            m.screen = m.naming ? SCREEN_PROFILES : SCREEN_HOME;
         }
         break;
     case ACTION_START:
-    case ACTION_OTHER: {
-        // Trailing spaces do not count.
-        size_t end = strlen(m.typed);
-        while (end > 0 && m.typed[end - 1] == ' ') {
-            m.typed[--end] = '\0';
-        }
-        snprintf(m.search, sizeof(m.search), "%s", m.typed);
-        browse_reset();
-        m.screen = SCREEN_HOME;
+    case ACTION_OTHER:
+        keyboard_done();
         break;
-    }
     default:
         break;
     }
@@ -1230,6 +1332,40 @@ static void profiles_action(const ACTION action)
             free(id);
         }
         break;
+    case ACTION_OTHER:
+        if (m.profile_selected < m.profiles.count) {
+            if (Task_IsRunning()) {
+                set_status(false, "One moment: the launcher is busy.");
+                break;
+            }
+            const PROFILE_ITEM *const item = &m.profiles.items[m.profile_selected];
+            free(m.rename_id);
+            m.rename_id = xstrdup(item->id);
+            // As much of the name as fits, whole characters only.
+            snprintf(m.typed, sizeof(m.typed), "%s", item->name);
+            if (strlen(item->name) >= sizeof(m.typed)) {
+                size_t end = sizeof(m.typed) - 1;
+                while (end > 0 && ((unsigned char)m.typed[end] & 0xC0) == 0x80) {
+                    end--;
+                }
+                m.typed[end] = '\0';
+            }
+            m.naming = true;
+            m.capitals = false;
+            m.key_row = 0;
+            m.key_col = 0;
+            m.screen = SCREEN_KEYBOARD;
+        }
+        break;
+    case ACTION_ACCOUNT:
+        if (m.profile_selected < m.profiles.count) {
+            if (Task_IsRunning()) {
+                set_status(false, "One moment: the launcher is busy.");
+                break;
+            }
+            m.screen = SCREEN_DELETE_PROFILE;
+        }
+        break;
     case ACTION_BACK:
         if (!Task_IsRunning()) {
             m.screen = m.profiles_back;
@@ -1238,6 +1374,33 @@ static void profiles_action(const ACTION action)
     default:
         break;
     }
+}
+
+// Asking before a profile is deleted, saves and all.
+static void delete_profile_action(const ACTION action)
+{
+    if (action == ACTION_BACK) {
+        m.screen = SCREEN_PROFILES;
+        return;
+    }
+    if (action != ACTION_CONFIRM || m.profile_selected >= m.profiles.count) {
+        return;
+    }
+    if (Task_IsRunning()) {
+        set_status(false, "One moment: the launcher is busy.");
+        return;
+    }
+    const PROFILE_ITEM *const item = &m.profiles.items[m.profile_selected];
+    char *const name = xstrdup(item->name);
+    if (Cloud_DeleteProfile(m.data_dir, item->id)) {
+        set_status(false, "Deleted %s.", name);
+        reload_profiles(NULL);
+        sync_soon();
+    } else {
+        set_status(true, "Could not delete the profile from the card.");
+    }
+    free(name);
+    m.screen = SCREEN_PROFILES;
 }
 
 static void handle_action(const ACTION action)
@@ -1257,6 +1420,9 @@ static void handle_action(const ACTION action)
         break;
     case SCREEN_PROFILES:
         profiles_action(action);
+        break;
+    case SCREEN_DELETE_PROFILE:
+        delete_profile_action(action);
         break;
     case SCREEN_LEVEL:
         level_action(action);
@@ -1794,17 +1960,27 @@ static void draw_keyboard(void)
     const int margin = Gfx_Px(20);
     int y = Gfx_Px(70);
     char title[48];
-    snprintf(title, sizeof(title), "Search TR%d levels", m.browse_game);
+    if (m.naming) {
+        snprintf(title, sizeof(title), "Rename profile");
+    } else {
+        snprintf(title, sizeof(title), "Search TR%d levels", m.browse_game);
+    }
     Gfx_Text(margin, y, Gfx_Px(21), COLOR_TEXT, ALIGN_LEFT, title);
     y += Gfx_Px(32);
     const int field_h = Gfx_Px(44);
     const int field_w = Gfx_Width() - 2 * margin;
     Gfx_FillRound(margin, y, field_w, field_h, Gfx_Px(10), COLOR_GOLD);
     Gfx_FillRound(margin + Gfx_Px(2), y + Gfx_Px(2), field_w - Gfx_Px(4), field_h - Gfx_Px(4), Gfx_Px(8), COLOR_PANEL);
-    const int text_w = Gfx_TextMiddle(margin + Gfx_Px(16), y + field_h / 2, Gfx_Px(24), COLOR_TEXT, ALIGN_LEFT, m.typed);
+    // A long name shows its end, where the typing is.
+    const int room = field_w - Gfx_Px(40);
+    const int full_w = Gfx_TextWidth(Gfx_Px(24), m.typed);
+    const int text_x = margin + Gfx_Px(16) - (full_w > room ? full_w - room : 0);
+    Gfx_Clip(margin + Gfx_Px(4), y, field_w - Gfx_Px(8), field_h);
+    const int text_w = Gfx_TextMiddle(text_x, y + field_h / 2, Gfx_Px(24), COLOR_TEXT, ALIGN_LEFT, m.typed);
     if (SDL_GetTicks() / 500 % 2) {
-        Gfx_FillRect(margin + Gfx_Px(18) + text_w, y + Gfx_Px(11), Gfx_Px(2), field_h - Gfx_Px(22), COLOR_GOLD);
+        Gfx_FillRect(text_x + Gfx_Px(2) + text_w, y + Gfx_Px(11), Gfx_Px(2), field_h - Gfx_Px(22), COLOR_GOLD);
     }
+    Gfx_Unclip();
     y += field_h + Gfx_Px(16);
 
     const int gap = Gfx_Px(6);
@@ -1817,15 +1993,25 @@ static void draw_keyboard(void)
             const int x = left + c * (key_w + gap);
             const int top = y + r * (key_h + gap);
             Gfx_FillRound(x, top, key_w, key_h, Gfx_Px(8), selected ? COLOR_GOLD : COLOR_PANEL);
-            const char label[2] = { KEY_ROWS[r][c], '\0' };
+            const char key = KEY_ROWS[r][c];
+            const bool lower = m.naming && !m.capitals && key >= 'A' && key <= 'Z';
+            const char label[2] = { (char)(lower ? key - 'A' + 'a' : key), '\0' };
             Gfx_TextMiddle(x + key_w / 2, top + key_h / 2, Gfx_Px(22), selected ? COLOR_BACKGROUND : COLOR_TEXT,
                            ALIGN_CENTER, label);
         }
     }
 
-    const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK, ACTION_START };
-    const char *const texts[] = { "Type", "Space", m.typed[0] ? "Delete" : "Cancel", "Search" };
-    draw_prompts(actions, texts, 4);
+    if (m.naming) {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK, ACTION_TAB_LEFT, ACTION_START };
+        const char *const texts[] = { "Type", "Space", m.typed[0] ? "Delete" : "Cancel",
+                                      m.capitals ? "abc" : "ABC", "Save" };
+        draw_status();
+        draw_prompts(actions, texts, 5);
+    } else {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK, ACTION_START };
+        const char *const texts[] = { "Type", "Space", m.typed[0] ? "Delete" : "Cancel", "Search" };
+        draw_prompts(actions, texts, 4);
+    }
 }
 
 // A bar that sweeps while the length of the wait is unknown.
@@ -1913,8 +2099,39 @@ static void draw_profiles(void)
     }
     draw_status();
 
+    if (m.profile_selected < m.profiles.count) {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_ACCOUNT, ACTION_BACK };
+        const char *const texts[] = { "Play", "Rename", "Delete", "Back" };
+        draw_prompts(actions, texts, 4);
+    } else {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_BACK };
+        const char *const texts[] = { "Play", "Back" };
+        draw_prompts(actions, texts, 2);
+    }
+}
+
+static void draw_delete_profile(void)
+{
+    draw_header();
+    if (m.profile_selected >= m.profiles.count) {
+        return;
+    }
+    const PROFILE_ITEM *const item = &m.profiles.items[m.profile_selected];
+    const int margin = Gfx_Px(20);
+    const int width = Gfx_Width() - 2 * margin;
+    int y = Gfx_Px(110);
+    Gfx_Text(margin, y, Gfx_Px(21), COLOR_DIM, ALIGN_LEFT, "Delete this profile?");
+    y += Gfx_Px(34);
+    y += Gfx_TextWrapped(margin, y, width, Gfx_Px(28), COLOR_TEXT, item->name);
+    y += Gfx_Px(22);
+    Gfx_TextWrapped(margin, y, width, Gfx_Px(20), COLOR_TEXT,
+                    item->synced ? "Its saves go from this card and from your tombs.nexus cloud, "
+                                   "on every device. This cannot be undone."
+                                 : "Its saves go from this card. This cannot be undone.");
+    draw_status();
+
     const ACTION actions[] = { ACTION_CONFIRM, ACTION_BACK };
-    const char *const texts[] = { "Play", "Back" };
+    const char *const texts[] = { "Delete", "Cancel" };
     draw_prompts(actions, texts, 2);
 }
 
@@ -2047,6 +2264,9 @@ static void draw(void)
         break;
     case SCREEN_PROFILES:
         draw_profiles();
+        break;
+    case SCREEN_DELETE_PROFILE:
+        draw_delete_profile();
         break;
     case SCREEN_LEVEL:
         draw_level();
@@ -2237,6 +2457,7 @@ int main(int argc, char **argv)
     Task_Wait();
     clear_io();
     Cloud_FreeProfiles(&m.profiles);
+    free(m.rename_id);
     Api_FreeCatalog(&m.catalog);
     Gfx_FreeImage(m_LogoMark);
     Gfx_FreeImage(m_LogoWord);

@@ -25,6 +25,8 @@ typedef struct {
     // When it was last played, or made, for sorting: ISO 8601.
     char *when;
     bool played;
+    // Whether it is synced with a cloud.
+    bool synced;
 } PROFILE_ITEM;
 
 typedef struct {
@@ -41,6 +43,14 @@ char *Cloud_CreateProfile(const char *data_dir, const GAME *game, const char *na
 
 // Notes that the profile is being played now.
 bool Cloud_MarkPlayed(const char *data_dir, const char *id);
+
+// Renames a profile; the cloud hears of it at the next sync.
+bool Cloud_RenameProfile(const char *data_dir, const char *id, const char *name);
+
+// Deletes a profile and its saves from the card. One synced with a cloud is
+// kept as a marker until the next sync deletes it there too, so a profile
+// deleted offline does not come back from the cloud.
+bool Cloud_DeleteProfile(const char *data_dir, const char *id);
 
 // Where TRX keeps the profile's saves when it plays mod.
 char *Cloud_SavesDir(const char *data_dir, const char *id, const char *mod);

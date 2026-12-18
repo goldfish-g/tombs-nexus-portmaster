@@ -225,6 +225,12 @@ static cJSON *load_profiles(const char *const data_dir)
     return list;
 }
 
+// Whether a profile was deleted here and waits for the cloud to hear of it.
+static bool is_deleted(const cJSON *const profile)
+{
+    return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(profile, "deleted"));
+}
+
 static void note_storage_mod(cJSON *const profile, const char *const mod)
 {
     cJSON *mods = cJSON_GetObjectItemCaseSensitive(profile, "storageMods");
@@ -257,7 +263,7 @@ PROFILE_LIST Cloud_ListProfiles(const char *const data_dir, const char *const ti
     const cJSON *profile;
     cJSON_ArrayForEach(profile, all)
     {
-        if (strcmp(str(profile, "title"), title) != 0) {
+        if (strcmp(str(profile, "title"), title) != 0 || is_deleted(profile)) {
             continue;
         }
         const char *const played = str(profile, "lastPlayedAt");
@@ -267,6 +273,7 @@ PROFILE_LIST Cloud_ListProfiles(const char *const data_dir, const char *const ti
         item->name = xstrdup(str(profile, "name"));
         item->when = xstrdup(played ? played : created ? created : "");
         item->played = played != NULL;
+        item->synced = str(profile, "cloud") != NULL;
     }
     cJSON_Delete(all);
     qsort(list.items, (size_t)list.count, sizeof(PROFILE_ITEM), compare_items);
@@ -323,6 +330,58 @@ bool Cloud_MarkPlayed(const char *const data_dir, const char *const id)
     set_str(profile, "lastPlayedAt", now);
     free(now);
     const bool ok = save_profile(data_dir, profile);
+    cJSON_Delete(profile);
+    return ok;
+}
+
+bool Cloud_RenameProfile(const char *const data_dir, const char *const id, const char *const name)
+{
+    cJSON *const profile = load_profile(data_dir, id);
+    if (profile == NULL || is_deleted(profile)) {
+        cJSON_Delete(profile);
+        return false;
+    }
+    char *const now = now_iso();
+    set_str(profile, "name", name);
+    set_str(profile, "updatedAt", now);
+    free(now);
+    const bool ok = save_profile(data_dir, profile);
+    cJSON_Delete(profile);
+    return ok;
+}
+
+bool Cloud_DeleteProfile(const char *const data_dir, const char *const id)
+{
+    cJSON *const profile = load_profile(data_dir, id);
+    if (profile == NULL) {
+        return false;
+    }
+    char *const dir = profile_dir(data_dir, id);
+    bool ok;
+    if (str(profile, "cloud") == NULL) {
+        // Never synced: nothing else knows of it.
+        ok = remove_tree(dir);
+    } else {
+        // The saves go now; the marker stays for the sync.
+        set_str(profile, "id", id);
+        set(profile, "deleted", cJSON_CreateTrue());
+        ok = save_profile(data_dir, profile);
+        DIR *const handle = ok ? opendir(dir) : NULL;
+        if (handle != NULL) {
+            struct dirent *entry;
+            while ((entry = readdir(handle)) != NULL) {
+                if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0
+                    || strcmp(entry->d_name, "profile.json") == 0) {
+                    continue;
+                }
+                char *const path = xasprintf("%s/%s", dir, entry->d_name);
+                remove_tree(path);
+                free(path);
+            }
+            closedir(handle);
+        }
+    }
+    free(dir);
     cJSON_Delete(profile);
     return ok;
 }
@@ -969,6 +1028,32 @@ bool Cloud_Sync(const char *const data_dir, CLOUD_RESULT *const result)
         if (cJSON_GetObjectItemCaseSensitive(removed, id) != NULL) {
             if (linked != NULL) {
                 remove_profile(data_dir, id);
+            }
+            continue;
+        }
+        if (is_deleted(profile)) {
+            // Deleted here: the cloud deletes it too, then the marker goes.
+            char *const path = xasprintf("/api/cloud/profiles/%s", id);
+            long status;
+            cJSON *error = NULL;
+            cJSON *const answer = call(&sync, "DELETE", path, NULL, &status, &error);
+            free(path);
+            if (answer != NULL || status == 404 || status == 410) {
+                char *const dir = profile_dir(data_dir, id);
+                log_info("Removed profile %s: deleted from the cloud as well", id);
+                remove_tree(dir);
+                free(dir);
+            } else {
+                if (error != NULL && result->message[0] == '\0') {
+                    snprintf(result->message, sizeof(result->message), "%s",
+                             str(error, "message") ? str(error, "message") : "A profile was not deleted.");
+                }
+                result->failed++;
+            }
+            cJSON_Delete(answer);
+            cJSON_Delete(error);
+            if (result->offline) {
+                break;
             }
             continue;
         }
