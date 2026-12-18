@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-IMAGE=localhost/tombs-nexus-build:1
+IMAGE=localhost/tombs-nexus-build:2
 ENGINE=$(command -v docker || command -v podman)
 USERNS=()
 [[ $ENGINE == *podman ]] && USERNS=(--userns=keep-id)

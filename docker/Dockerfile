@@ -24,6 +24,11 @@ RUN apt-get update \
         libc6-dev-arm64-cross \
         binutils-aarch64-linux-gnu
 
+# Debian 10's C library in place of Ubuntu's, so the launcher runs on
+# PortMaster systems with glibc 2.28 and later: see old-glibc.sh.
+COPY docker/old-glibc.sh /cross/old-glibc.sh
+RUN /cross/old-glibc.sh
+
 ENV CROSS=aarch64-linux-gnu
 ENV CC=aarch64-linux-gnu-gcc-14
 ENV AR=aarch64-linux-gnu-ar
