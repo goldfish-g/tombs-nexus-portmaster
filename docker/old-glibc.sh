@@ -23,14 +23,16 @@ echo "$PACKAGES" | while read -r name path sum; do
     dpkg-deb -x "$WORK/$name.deb" "$WORK/root"
 done
 
-# Out with Ubuntu's: its headers, and its C library's files (the compiler's
-# own, libgcc_s and libstdc++, stay).
+# Out with Ubuntu's C library and kernel headers, file by file: the
+# compiler's own files in the same places (libgcc_s, libstdc++ and its C++
+# headers) stay.
 for package in libc6-dev-arm64-cross libc6-arm64-cross linux-libc-dev-arm64-cross; do
     dpkg -L "$package" | while read -r file; do
-        [ -f "$file" ] || [ -L "$file" ] && rm -f "$file"
+        if [ -f "$file" ] || [ -L "$file" ]; then
+            rm -f "$file"
+        fi
     done
 done
-rm -rf "$TARGET/include"
 
 # In with Debian's, laid out as the cross compiler expects.
 mkdir -p "$TARGET/include" "$TARGET/lib"
