@@ -3,7 +3,7 @@
   <game>
     <path>./TombsNexus.sh</path>
     <name>Tombs Nexus</name>
-    <desc>Tomb Raider I-IV with the TRX port: sign in with Steam, download the games you own, and play them.</desc>
+    <desc>Tomb Raider I-IV and custom levels from TRCustoms, played with the TRX port: sign in with Steam, download the games you own, browse thousands of fan-made levels, and keep your saves in the cloud.</desc>
     <developer>goldfish-g</developer>
     <genre>Adventure / Action</genre>
     <players>1</players>
