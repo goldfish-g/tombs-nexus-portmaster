@@ -317,3 +317,70 @@ int Gfx_TextWrapped(
     free(copy);
     return line_y - y;
 }
+
+struct GFX_IMAGE {
+    SDL_Texture *texture;
+    int width;
+    int height;
+};
+
+GFX_IMAGE *Gfx_CreateImage(const uint8_t *const rgba, const int width, const int height)
+{
+    SDL_Texture *const texture = SDL_CreateTexture(
+        m_Renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, width, height);
+    if (texture == NULL) {
+        log_error("SDL_CreateTexture: %s", SDL_GetError());
+        return NULL;
+    }
+    SDL_UpdateTexture(texture, NULL, rgba, width * 4);
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    GFX_IMAGE *const image = xmalloc(sizeof(*image));
+    image->texture = texture;
+    image->width = width;
+    image->height = height;
+    return image;
+}
+
+void Gfx_FreeImage(GFX_IMAGE *const image)
+{
+    if (image != NULL) {
+        SDL_DestroyTexture(image->texture);
+        free(image);
+    }
+}
+
+int Gfx_ImageWidth(const GFX_IMAGE *const image)
+{
+    return image ? image->width : 0;
+}
+
+int Gfx_ImageHeight(const GFX_IMAGE *const image)
+{
+    return image ? image->height : 0;
+}
+
+void Gfx_DrawImage(const GFX_IMAGE *const image, const int x, const int y, const int w, const int h)
+{
+    if (image == NULL || image->width <= 0 || image->height <= 0) {
+        return;
+    }
+    int dw = w;
+    int dh = (int)((int64_t)image->height * w / image->width);
+    if (dh > h) {
+        dh = h;
+        dw = (int)((int64_t)image->width * h / image->height);
+    }
+    const SDL_Rect rect = { x + (w - dw) / 2, y + (h - dh) / 2, dw, dh };
+    SDL_RenderCopy(m_Renderer, image->texture, NULL, &rect);
+}
+
+void Gfx_Clip(const int x, const int y, const int w, const int h)
+{
+    const SDL_Rect rect = { x, y, w, h };
+    SDL_RenderSetClipRect(m_Renderer, &rect);
+}
+
+void Gfx_Unclip(void)
+{
+    SDL_RenderSetClipRect(m_Renderer, NULL);
+}

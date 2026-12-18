@@ -28,6 +28,11 @@ typedef struct {
     char message[256];
 } API_ERROR;
 
+// A request to the server whose answer is JSON: the parsed answer when it was
+// 2xx, else NULL with the server's message in error. body is JSON or NULL.
+struct cJSON;
+struct cJSON *Api_Json(const char *method, const char *path, const char *body, API_ERROR *error);
+
 // The server, https://tombs.nexus unless NEXUS_SERVER names another.
 const char *Api_Server(void);
 

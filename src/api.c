@@ -50,7 +50,7 @@ static void explain(const NET_RESPONSE *const response, API_ERROR *const error)
     cJSON_Delete(json);
 }
 
-static cJSON *request_json(
+cJSON *Api_Json(
     const char *const method, const char *const path, const char *const body,
     API_ERROR *const error)
 {
@@ -134,7 +134,7 @@ void Api_FreeCatalog(CATALOG *const catalog)
 
 bool Api_FetchCatalog(char **const json_text, API_ERROR *const error)
 {
-    cJSON *const json = request_json("GET", "/api/catalog", NULL, error);
+    cJSON *const json = Api_Json("GET", "/api/catalog", NULL, error);
     if (json == NULL) {
         return false;
     }
@@ -146,7 +146,7 @@ bool Api_FetchCatalog(char **const json_text, API_ERROR *const error)
 bool Api_FetchMe(char **const name, API_ERROR *const error)
 {
     *name = NULL;
-    cJSON *const json = request_json("GET", "/api/me", NULL, error);
+    cJSON *const json = Api_Json("GET", "/api/me", NULL, error);
     if (json == NULL) {
         return false;
     }
@@ -166,7 +166,7 @@ bool Api_FetchMe(char **const name, API_ERROR *const error)
 
 bool Api_PairStart(char **const url, char **const state, API_ERROR *const error)
 {
-    cJSON *const json = request_json("POST", "/api/auth/steam/start", "{}", error);
+    cJSON *const json = Api_Json("POST", "/api/auth/steam/start", "{}", error);
     if (json == NULL) {
         return false;
     }

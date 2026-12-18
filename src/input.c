@@ -88,6 +88,12 @@ static ACTION from_button(const Uint8 button)
         return ACTION_ACCOUNT;
     case SDL_CONTROLLER_BUTTON_Y:
         return ACTION_OTHER;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+        return ACTION_TAB_LEFT;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+        return ACTION_TAB_RIGHT;
+    case SDL_CONTROLLER_BUTTON_START:
+        return ACTION_START;
     default:
         return ACTION_NONE;
     }
@@ -114,6 +120,14 @@ static ACTION from_key(const SDL_Keycode key)
         return ACTION_ACCOUNT;
     case SDLK_y:
         return ACTION_OTHER;
+    case SDLK_q:
+    case SDLK_PAGEUP:
+        return ACTION_TAB_LEFT;
+    case SDLK_e:
+    case SDLK_PAGEDOWN:
+        return ACTION_TAB_RIGHT;
+    case SDLK_TAB:
+        return ACTION_START;
     default:
         return ACTION_NONE;
     }
@@ -207,6 +221,12 @@ const char *Input_Label(const ACTION action)
         return "X";
     case ACTION_OTHER:
         return "Y";
+    case ACTION_TAB_LEFT:
+        return "L1";
+    case ACTION_TAB_RIGHT:
+        return "R1";
+    case ACTION_START:
+        return "Start";
     default:
         return "";
     }

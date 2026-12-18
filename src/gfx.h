@@ -36,3 +36,16 @@ int Gfx_Text(int x, int y, int size, COLOR color, ALIGN align, const char *text)
 // Draws text wrapped to a width; answers the height it took.
 int Gfx_TextWrapped(
     int x, int y, int width, int size, COLOR color, const char *text);
+
+// A picture to draw, made from RGBA pixels.
+typedef struct GFX_IMAGE GFX_IMAGE;
+GFX_IMAGE *Gfx_CreateImage(const uint8_t *rgba, int width, int height);
+void Gfx_FreeImage(GFX_IMAGE *image);
+int Gfx_ImageWidth(const GFX_IMAGE *image);
+int Gfx_ImageHeight(const GFX_IMAGE *image);
+// Draws it scaled into the box, keeping its shape, centred.
+void Gfx_DrawImage(const GFX_IMAGE *image, int x, int y, int w, int h);
+
+// Limits drawing to a box, for scrolling text; Gfx_Unclip lifts it.
+void Gfx_Clip(int x, int y, int w, int h);
+void Gfx_Unclip(void);

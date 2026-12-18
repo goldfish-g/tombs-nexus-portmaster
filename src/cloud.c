@@ -1,5 +1,6 @@
 #include "cloud.h"
 
+#include "levels.h"
 #include "net.h"
 #include "util.h"
 
@@ -928,6 +929,32 @@ bool Cloud_Sync(const char *const data_dir, CLOUD_RESULT *const result)
         set(profile, "storageMods", cJSON_CreateArray());
         save_profile(data_dir, profile);
         cJSON_AddItemToArray(profiles, profile);
+    }
+
+    // The custom levels the cloud lists, for the launcher to offer, and
+    // those installed here that it lacks, unless taken out of it.
+    {
+        const cJSON *const levels = cJSON_GetObjectItemCaseSensitive(index, "levels");
+        char *const path = xasprintf("%s/cloud-levels.json", data_dir);
+        if (cJSON_IsArray(levels)) {
+            write_json(path, levels);
+        }
+        free(path);
+        const cJSON *const removed_levels = cJSON_GetObjectItemCaseSensitive(index, "removedLevels");
+        MY_LEVELS mine = Levels_ListMine(data_dir);
+        for (int i = 0; i < mine.count; i++) {
+            const char *const mod = mine.items[i].mod;
+            bool listed = false;
+            const cJSON *level;
+            cJSON_ArrayForEach(level, levels)
+            {
+                listed = listed || same(str(level, "mod"), mod);
+            }
+            if (mine.items[i].installed && !listed && !cJSON_GetObjectItemCaseSensitive(removed_levels, mod)) {
+                Levels_PutCloud(data_dir, mod, false);
+            }
+        }
+        Levels_FreeMine(&mine);
     }
 
     char *engine_version = NULL;

@@ -19,6 +19,9 @@ typedef enum {
     ACTION_BACK, // labelled B
     ACTION_ACCOUNT, // labelled X
     ACTION_OTHER, // labelled Y
+    ACTION_TAB_LEFT, // L1
+    ACTION_TAB_RIGHT, // R1
+    ACTION_START, // Start
     ACTION_QUIT,
 } ACTION;
 
