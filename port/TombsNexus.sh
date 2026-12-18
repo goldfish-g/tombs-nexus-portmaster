@@ -53,5 +53,7 @@ while :; do
     rm -f "$NEXT"
     mkdir -p "$saves"
     (cd "$TRX_DIR" && TRX_SAVES_DIR="$saves" "$TRXDIR/TRX" --mod "$mod") > "$GAMEDIR/trx.log" 2>&1
+    # When the game ended, for the minutes played in the anonymous stats.
+    date +%s > "$DATA/stats-played-until"
 done
 pm_finish

@@ -15,6 +15,7 @@
 #include "input.h"
 #include "install.h"
 #include "levels.h"
+#include "stats.h"
 #include "net.h"
 #include "task.h"
 #include "util.h"
@@ -123,6 +124,8 @@ static struct {
     int exit_code;
     char *play_mod;
     char *play_saves;
+    // TRCustoms' id of the level played, or 0.
+    int play_level;
 
     PROFILE_LIST profiles;
     int profile_selected;
@@ -271,6 +274,7 @@ static int job_refresh(void *const unused)
     if (m.io.ok && m.io.account != NULL) {
         m.io.synced = Cloud_Sync(m.data_dir, &m.io.sync);
     }
+    Stats_Flush();
     return 0;
 }
 
@@ -366,6 +370,7 @@ static int job_prepare(void *const unused)
     INSTALL_ERROR error = { { 0 } };
     m.io.ok = Install_MirrorTrx(m.trx_dir, m.root, &error);
     snprintf(m.io.message, sizeof(m.io.message), "%s", error.message);
+    Stats_Flush();
     return 0;
 }
 
@@ -512,6 +517,12 @@ static void start_play(const GAME *const game, const char *const profile_id)
     free(m.play_saves);
     m.play_mod = xstrdup(game->mod);
     m.play_saves = Cloud_SavesDir(m.data_dir, id, game->mod);
+    m.play_level = 0;
+    for (int i = 0; i < m.mine.count; i++) {
+        if (strcmp(m.mine.items[i].mod, game->mod) == 0) {
+            m.play_level = m.mine.items[i].level_id;
+        }
+    }
     free(id);
     set_status(false, m.io.signed_in ? "Fetching your saves..." : "Getting %s ready...", game->name);
     start_job(JOB_PREPARE, job_prepare);
@@ -765,6 +776,11 @@ static void finish_job(void)
         m.screen = SCREEN_HOME;
         if (m.io.ok) {
             set_status(false, "%s is ready to play.", m.io.game.name);
+            if (m.io.package.mod[0] != '\0') {
+                Stats_InstallLevel(m.io.level_id);
+            } else {
+                Stats_InstallGame(m.io.game.mod);
+            }
         } else {
             set_status(!Task_IsCancelled(), "%s", m.io.message);
         }
@@ -863,6 +879,7 @@ static void finish_job(void)
                 break;
             }
         }
+        Stats_StartPlay(m.play_mod, m.play_level);
         m.exit_code = EXIT_PLAY;
         m.quit = true;
         break;
@@ -2052,6 +2069,9 @@ int main(int argc, char **argv)
 
     m.exit_code = EXIT_QUIT;
     m.browse_game = 1;
+    Stats_Init(m.data_dir);
+    Stats_EndPlay();
+    Stats_Open();
     char *const trx_binary = xasprintf("%s/TRX", m.trx_dir);
     if (!file_exists(trx_binary)) {
         m.screen = SCREEN_NO_TRX;
@@ -2089,6 +2109,7 @@ int main(int argc, char **argv)
     Cloud_FreeProfiles(&m.profiles);
     Api_FreeCatalog(&m.catalog);
     Input_Shutdown();
+    Stats_Shutdown();
     Net_Shutdown();
     Gfx_Shutdown();
     SDL_Quit();
