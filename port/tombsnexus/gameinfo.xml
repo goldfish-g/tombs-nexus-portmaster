@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./TombsNexus.sh</path>
+    <name>Tombs Nexus</name>
+    <desc>Tomb Raider I-IV with the TRX port: sign in with Steam, download the games you own, and play them.</desc>
+    <developer>goldfish-g</developer>
+    <genre>Adventure / Action</genre>
+    <players>1</players>
+    <image>./tombsnexus/cover.png</image>
+  </game>
+</gameList>

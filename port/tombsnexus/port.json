@@ -1,0 +1,38 @@
+{
+    "version": 4,
+    "name": "tombsnexus.zip",
+    "items": [
+        "TombsNexus.sh",
+        "tombsnexus/"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Tombs Nexus",
+        "desc": "Tomb Raider I-IV with the TRX port, the Tombs Nexus way: sign in with Steam, download the games you own, and play them. Unfinished Business and The Golden Mask are free for everyone.",
+        "inst": "Needs the TRX port installed. Signing in needs a phone to scan a code with; downloading needs Wi-Fi.",
+        "genres": [
+            "adventure",
+            "action"
+        ],
+        "porter": [
+            "goldfish-g"
+        ],
+        "image": {
+            "screenshot": "screenshot.png",
+            "cover": "cover.png"
+        },
+        "rtr": false,
+        "exp": false,
+        "runtime": [],
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ],
+        "min_glibc": ""
+    },
+    "files": {
+        "port.json": "tombsnexus/port.json",
+        "TombsNexus.sh": "TombsNexus.sh",
+        "tombsnexus/": "tombsnexus/"
+    }
+}
