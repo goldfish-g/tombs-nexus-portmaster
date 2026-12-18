@@ -45,6 +45,19 @@ int Gfx_ImageWidth(const GFX_IMAGE *image);
 int Gfx_ImageHeight(const GFX_IMAGE *image);
 // Draws it scaled into the box, keeping its shape, centred.
 void Gfx_DrawImage(const GFX_IMAGE *image, int x, int y, int w, int h);
+// Draws it filling the box, keeping its shape: what overflows is cut off.
+void Gfx_DrawImageCover(const GFX_IMAGE *image, int x, int y, int w, int h);
+// A PNG or JPEG file, such as the logo; NULL when it cannot be read.
+GFX_IMAGE *Gfx_LoadImage(const char *path);
+
+// Shapes with smooth edges: a box with rounded corners (a circle when the
+// radius is half its size), and a triangle.
+void Gfx_FillRound(int x, int y, int w, int h, int radius, COLOR color);
+// Rounds a picture's corners by painting the background over them.
+void Gfx_RoundCorners(int x, int y, int w, int h, int radius, COLOR background);
+void Gfx_FillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, COLOR color);
+// Text whose capitals sit centred on middle_y, for labels inside shapes.
+int Gfx_TextMiddle(int x, int middle_y, int size, COLOR color, ALIGN align, const char *text);
 
 // Limits drawing to a box, for scrolling text; Gfx_Unclip lifts it.
 void Gfx_Clip(int x, int y, int w, int h);

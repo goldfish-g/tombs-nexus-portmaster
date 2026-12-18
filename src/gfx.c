@@ -8,6 +8,7 @@
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
+#include <stb_image.h>
 
 #define GLYPH_SLOTS 2048
 
@@ -30,6 +31,15 @@ static stbtt_fontinfo m_Font;
 static int m_Ascent, m_Descent, m_LineGap;
 static GLYPH m_Glyphs[GLYPH_SLOTS];
 
+static void find_lining_figures(const uint8_t *font, size_t size);
+
+// Quarter circles of each radius, white with the edge's coverage as alpha,
+// drawn tinted at the four corners of a rounded box.
+#define CORNER_SLOTS 48
+static SDL_Texture *m_Corners[CORNER_SLOTS];
+// The same, the other way round: opaque outside the circle.
+static SDL_Texture *m_Masks[CORNER_SLOTS];
+
 bool Gfx_Init(const char *const font_path, const bool windowed)
 {
     size_t size;
@@ -41,7 +51,10 @@ bool Gfx_Init(const char *const font_path, const bool windowed)
         return false;
     }
     stbtt_GetFontVMetrics(&m_Font, &m_Ascent, &m_Descent, &m_LineGap);
+    find_lining_figures((const uint8_t *)m_FontData, size);
 
+    // Pictures drawn at another size are smoothed, not blocky.
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     const Uint32 flags = windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP;
     m_Window = SDL_CreateWindow(
         "Tombs Nexus", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640,
@@ -69,6 +82,16 @@ bool Gfx_Init(const char *const font_path, const bool windowed)
 
 void Gfx_Shutdown(void)
 {
+    for (int i = 0; i < CORNER_SLOTS; i++) {
+        if (m_Corners[i] != NULL) {
+            SDL_DestroyTexture(m_Corners[i]);
+            m_Corners[i] = NULL;
+        }
+        if (m_Masks[i] != NULL) {
+            SDL_DestroyTexture(m_Masks[i]);
+            m_Masks[i] = NULL;
+        }
+    }
     for (int i = 0; i < GLYPH_SLOTS; i++) {
         if (m_Glyphs[i].texture != NULL) {
             SDL_DestroyTexture(m_Glyphs[i].texture);
@@ -164,6 +187,58 @@ static uint32_t next_codepoint(const char **const text)
     return cp;
 }
 
+// The font's lining figures (zero.lf to nine.lf), found by name in its post
+// table: Alegreya's own digits are old-style, so TR1 reads like TRı.
+static int m_Lining[10];
+
+static uint32_t read_u32(const uint8_t *const p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+static void find_lining_figures(const uint8_t *const font, const size_t size)
+{
+    static const char *const NAMES[10] = {
+        "zero.lf", "one.lf", "two.lf", "three.lf", "four.lf", "five.lf", "six.lf", "seven.lf", "eight.lf", "nine.lf",
+    };
+    const uint32_t post = stbtt__find_table((unsigned char *)font, 0, "post");
+    if (post == 0 || post + 34 > size || read_u32(font + post) != 0x20000) {
+        return;
+    }
+    const int glyphs = font[post + 32] << 8 | font[post + 33];
+    const size_t names_at = post + 34 + 2 * (size_t)glyphs;
+    if (names_at > size) {
+        return;
+    }
+    // The table's own names, in order, numbered from 258.
+    enum { MAX_NAMES = 8192 };
+    static uint32_t offsets[MAX_NAMES];
+    int count = 0;
+    for (size_t at = names_at; at < size && count < MAX_NAMES; at += 1 + font[at]) {
+        offsets[count++] = (uint32_t)at;
+    }
+    for (int g = 0; g < glyphs; g++) {
+        const int index = font[post + 34 + 2 * g] << 8 | font[post + 35 + 2 * g];
+        if (index < 258 || index - 258 >= count) {
+            continue;
+        }
+        const uint8_t *const name = font + offsets[index - 258];
+        for (int d = 0; d < 10; d++) {
+            if (name[0] == strlen(NAMES[d]) && memcmp(name + 1, NAMES[d], name[0]) == 0) {
+                m_Lining[d] = g;
+            }
+        }
+    }
+}
+
+static int glyph_index(const uint32_t codepoint)
+{
+    if (codepoint >= '0' && codepoint <= '9' && m_Lining[codepoint - '0'] != 0) {
+        return m_Lining[codepoint - '0'];
+    }
+    return stbtt_FindGlyphIndex(&m_Font, (int)codepoint);
+}
+
 static float scale_for(const int size)
 {
     return stbtt_ScaleForPixelHeight(&m_Font, (float)size);
@@ -193,14 +268,14 @@ static GLYPH *glyph(const int size, const uint32_t codepoint)
     }
 
     const float scale = scale_for(size);
+    const int index = glyph_index(codepoint);
     int advance, lsb;
-    stbtt_GetCodepointHMetrics(&m_Font, (int)codepoint, &advance, &lsb);
+    stbtt_GetGlyphHMetrics(&m_Font, index, &advance, &lsb);
     g->key = key;
     g->advance = advance * scale;
 
-    unsigned char *const bitmap = stbtt_GetCodepointBitmap(
-        &m_Font, 0, scale, (int)codepoint, &g->w, &g->h, &g->x_offset,
-        &g->y_offset);
+    unsigned char *const bitmap = stbtt_GetGlyphBitmap(
+        &m_Font, 0, scale, index, &g->w, &g->h, &g->x_offset, &g->y_offset);
     if (bitmap != NULL && g->w > 0 && g->h > 0) {
         SDL_Surface *const surface = SDL_CreateRGBSurfaceWithFormat(
             0, g->w, g->h, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -234,7 +309,7 @@ int Gfx_TextWidth(const int size, const char *text)
     while (*text != '\0') {
         const uint32_t cp = next_codepoint(&text);
         if (previous != 0) {
-            width += stbtt_GetCodepointKernAdvance(&m_Font, (int)previous, (int)cp) * scale;
+            width += stbtt_GetGlyphKernAdvance(&m_Font, glyph_index(previous), glyph_index(cp)) * scale;
         }
         width += glyph(size, cp)->advance;
         previous = cp;
@@ -259,7 +334,7 @@ int Gfx_Text(
     while (*text != '\0') {
         const uint32_t cp = next_codepoint(&text);
         if (previous != 0) {
-            pen += stbtt_GetCodepointKernAdvance(&m_Font, (int)previous, (int)cp) * scale;
+            pen += stbtt_GetGlyphKernAdvance(&m_Font, glyph_index(previous), glyph_index(cp)) * scale;
         }
         const GLYPH *const g = glyph(size, cp);
         if (g->texture != NULL) {
@@ -372,6 +447,150 @@ void Gfx_DrawImage(const GFX_IMAGE *const image, const int x, const int y, const
     }
     const SDL_Rect rect = { x + (w - dw) / 2, y + (h - dh) / 2, dw, dh };
     SDL_RenderCopy(m_Renderer, image->texture, NULL, &rect);
+}
+
+void Gfx_DrawImageCover(const GFX_IMAGE *const image, const int x, const int y, const int w, const int h)
+{
+    if (image == NULL || image->width <= 0 || image->height <= 0 || w <= 0 || h <= 0) {
+        return;
+    }
+    // The largest part of the picture with the box's shape, from its middle.
+    SDL_Rect source = { 0, 0, image->width, image->height };
+    if ((int64_t)image->width * h > (int64_t)image->height * w) {
+        source.w = (int)((int64_t)image->height * w / h);
+        source.x = (image->width - source.w) / 2;
+    } else {
+        source.h = (int)((int64_t)image->width * h / w);
+        source.y = (image->height - source.h) / 2;
+    }
+    const SDL_Rect rect = { x, y, w, h };
+    SDL_RenderCopy(m_Renderer, image->texture, &source, &rect);
+}
+
+GFX_IMAGE *Gfx_LoadImage(const char *const path)
+{
+    int width, height, channels;
+    char *data = NULL;
+    size_t size = 0;
+    uint8_t *const pixels = read_file(path, &data, &size)
+        ? stbi_load_from_memory((const unsigned char *)data, (int)size, &width, &height, &channels, 4)
+        : NULL;
+    free(data);
+    if (pixels == NULL) {
+        log_error("cannot read the picture %s", path);
+        return NULL;
+    }
+    GFX_IMAGE *const image = Gfx_CreateImage(pixels, width, height);
+    stbi_image_free(pixels);
+    return image;
+}
+
+
+static SDL_Texture *corner_of(const int radius, const bool outside)
+{
+    if (radius <= 0 || radius >= CORNER_SLOTS) {
+        return NULL;
+    }
+    SDL_Texture **const slot = outside ? &m_Masks[radius] : &m_Corners[radius];
+    if (*slot != NULL) {
+        return *slot;
+    }
+    uint32_t *const pixels = xcalloc((size_t)(radius * radius), sizeof(uint32_t));
+    // The circle's middle is the quarter's bottom right corner; each pixel
+    // is as opaque as the share of it inside, sampled 4 by 4.
+    for (int py = 0; py < radius; py++) {
+        for (int px = 0; px < radius; px++) {
+            int inside = 0;
+            for (int sy = 0; sy < 4; sy++) {
+                for (int sx = 0; sx < 4; sx++) {
+                    const float dx = (float)radius - (px + (sx + 0.5f) / 4.0f);
+                    const float dy = (float)radius - (py + (sy + 0.5f) / 4.0f);
+                    inside += dx * dx + dy * dy <= (float)(radius * radius);
+                }
+            }
+            const int covered = outside ? 16 - inside : inside;
+            pixels[py * radius + px] = ((uint32_t)(covered * 255 / 16) << 24) | 0xffffffu;
+        }
+    }
+    SDL_Texture *const texture = SDL_CreateTexture(
+        m_Renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, radius, radius);
+    if (texture != NULL) {
+        SDL_UpdateTexture(texture, NULL, pixels, radius * 4);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    }
+    free(pixels);
+    *slot = texture;
+    return texture;
+}
+
+static void draw_corners(SDL_Texture *const texture, const int x, const int y, const int w, const int h, const int r, const COLOR color)
+{
+    SDL_SetTextureColorMod(texture, color.r, color.g, color.b);
+    SDL_SetTextureAlphaMod(texture, color.a);
+    const SDL_Rect corners[4] = {
+        { x, y, r, r }, { x + w - r, y, r, r }, { x, y + h - r, r, r }, { x + w - r, y + h - r, r, r },
+    };
+    const SDL_RendererFlip flips[4] = {
+        SDL_FLIP_NONE, SDL_FLIP_HORIZONTAL, SDL_FLIP_VERTICAL,
+        (SDL_RendererFlip)(SDL_FLIP_HORIZONTAL | SDL_FLIP_VERTICAL),
+    };
+    for (int i = 0; i < 4; i++) {
+        SDL_RenderCopyEx(m_Renderer, texture, NULL, &corners[i], 0.0, NULL, flips[i]);
+    }
+}
+
+void Gfx_RoundCorners(const int x, const int y, const int w, const int h, const int radius, const COLOR background)
+{
+    SDL_Texture *const texture = corner_of(radius, true);
+    if (texture != NULL && w >= 2 * radius && h >= 2 * radius) {
+        draw_corners(texture, x, y, w, h, radius, background);
+    }
+}
+
+void Gfx_FillRound(const int x, const int y, const int w, const int h, int radius, const COLOR color)
+{
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    if (radius > w / 2) {
+        radius = w / 2;
+    }
+    if (radius > h / 2) {
+        radius = h / 2;
+    }
+    SDL_Texture *const texture = corner_of(radius, false);
+    if (texture == NULL) {
+        Gfx_FillRect(x, y, w, h, color);
+        return;
+    }
+    const int r = radius;
+    Gfx_FillRect(x + r, y, w - 2 * r, h, color);
+    Gfx_FillRect(x, y + r, r, h - 2 * r, color);
+    Gfx_FillRect(x + w - r, y + r, r, h - 2 * r, color);
+    draw_corners(texture, x, y, w, h, r, color);
+}
+
+void Gfx_FillTriangle(
+    const int x1, const int y1, const int x2, const int y2, const int x3, const int y3, const COLOR color)
+{
+    const SDL_Color c = { color.r, color.g, color.b, color.a };
+    const SDL_Vertex vertices[3] = {
+        { { (float)x1, (float)y1 }, c, { 0, 0 } },
+        { { (float)x2, (float)y2 }, c, { 0, 0 } },
+        { { (float)x3, (float)y3 }, c, { 0, 0 } },
+    };
+    SDL_RenderGeometry(m_Renderer, NULL, vertices, 3, NULL, 0);
+}
+
+int Gfx_TextMiddle(
+    const int x, const int middle_y, const int size, const COLOR color, const ALIGN align, const char *const text)
+{
+    // The capitals' height, from the font's H.
+    int x0, y0, x1, y1;
+    stbtt_GetCodepointBox(&m_Font, 'H', &x0, &y0, &x1, &y1);
+    const float scale = scale_for(size);
+    const int baseline = middle_y + (int)(y1 * scale / 2.0f + 0.5f);
+    return Gfx_Text(x, baseline - (int)(m_Ascent * scale + 0.5f), size, color, align, text);
 }
 
 void Gfx_Clip(const int x, const int y, const int w, const int h)

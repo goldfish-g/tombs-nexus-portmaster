@@ -33,12 +33,20 @@
 
 #define POLL_EVERY_MS 2000
 
-static const COLOR COLOR_BACKGROUND = { 18, 16, 14, 255 };
-static const COLOR COLOR_PANEL = { 38, 33, 28, 255 };
-static const COLOR COLOR_SELECTED = { 70, 56, 36, 255 };
-static const COLOR COLOR_GOLD = { 214, 172, 102, 255 };
-static const COLOR COLOR_TEXT = { 238, 232, 220, 255 };
-static const COLOR COLOR_DIM = { 160, 150, 134, 255 };
+// tombs.nexus' colours (trx-suite's src/ui/brand): the night, the stone's
+// cream, and the plumb bob's orange as the one accent.
+static const COLOR COLOR_BACKGROUND = { 20, 17, 15, 255 };
+static const COLOR COLOR_PANEL = { 33, 29, 25, 255 };
+static const COLOR COLOR_LINE = { 52, 46, 39, 255 };
+static const COLOR COLOR_SELECTED = { 62, 47, 29, 255 };
+static const COLOR COLOR_GOLD = { 240, 163, 60, 255 };
+static const COLOR COLOR_TEXT = { 232, 220, 198, 255 };
+static const COLOR COLOR_DIM = { 158, 146, 126, 255 };
+// tombs.nexus' logo, from beside the font: the arch, and the wordmark
+// apart, each drawn at the size it was made for so it stays sharp.
+static GFX_IMAGE *m_LogoMark = NULL;
+static GFX_IMAGE *m_LogoWord = NULL;
+
 static const COLOR COLOR_ERROR = { 232, 112, 96, 255 };
 static const COLOR COLOR_WHITE = { 255, 255, 255, 255 };
 static const COLOR COLOR_BLACK = { 0, 0, 0, 255 };
@@ -1284,38 +1292,69 @@ static void handle_action(const ACTION action)
 // -------------------------------------------------------------- drawing
 
 // Prompts along the bottom: a label in a box, then what it does.
+// A button as the console wears it: a disc for a face button, a pill for
+// the shoulders and Start. Returns its width.
+static int draw_button(const int x, const int middle, const ACTION action, const bool quiet)
+{
+    const char *const label = Input_Label(action);
+    const int height = Gfx_Px(24);
+    const int size = Gfx_Px(strlen(label) > 1 ? 15 : 18);
+    int width = height;
+    if (strlen(label) > 1) {
+        width = Gfx_TextWidth(size, label) + Gfx_Px(16);
+    }
+    Gfx_FillRound(x, middle - height / 2, width, height, height / 2, quiet ? COLOR_LINE : COLOR_GOLD);
+    Gfx_TextMiddle(x + width / 2, middle, size, quiet ? COLOR_TEXT : COLOR_BACKGROUND, ALIGN_CENTER, label);
+    return width;
+}
+
+static int button_width(const ACTION action)
+{
+    const char *const label = Input_Label(action);
+    return strlen(label) > 1 ? Gfx_TextWidth(Gfx_Px(15), label) + Gfx_Px(16) : Gfx_Px(24);
+}
+
 static void draw_prompts(const ACTION *const actions, const char *const *const texts, const int count)
 {
-    const int size = Gfx_Px(20);
-    const int y = Gfx_Height() - Gfx_Px(36);
+    const int size = Gfx_Px(19);
+    const int middle = Gfx_Height() - Gfx_Px(25);
+    Gfx_FillRect(0, Gfx_Height() - Gfx_Px(50), Gfx_Width(), Gfx_Px(1), COLOR_LINE);
     int x = Gfx_Width() - Gfx_Px(20);
     for (int i = count - 1; i >= 0; i--) {
-        const char *const label = Input_Label(actions[i]);
-        const int box_h = Gfx_Px(24);
-        int box = Gfx_TextWidth(size, label) + Gfx_Px(10);
-        if (box < box_h) {
-            box = box_h;
-        }
-        const int text_width = Gfx_TextWidth(size, texts[i]);
-        x -= text_width;
-        Gfx_Text(x, y, size, COLOR_TEXT, ALIGN_LEFT, texts[i]);
-        x -= Gfx_Px(8) + box;
-        Gfx_FillRect(x, y + Gfx_Px(1), box, box_h, COLOR_GOLD);
-        Gfx_Text(x + box / 2, y + Gfx_Px(1), size, COLOR_BLACK, ALIGN_CENTER, label);
-        x -= Gfx_Px(20);
+        x -= Gfx_TextWidth(size, texts[i]);
+        Gfx_TextMiddle(x, middle, size, COLOR_TEXT, ALIGN_LEFT, texts[i]);
+        x -= Gfx_Px(8) + button_width(actions[i]);
+        draw_button(x, middle, actions[i], false);
+        x -= Gfx_Px(22);
     }
 }
 
 static void draw_header(void)
 {
     const int margin = Gfx_Px(20);
-    Gfx_Text(margin, Gfx_Px(14), Gfx_Px(34), COLOR_GOLD, ALIGN_LEFT, "Tombs Nexus");
+    const int middle = Gfx_Px(30);
+    if (m_LogoMark != NULL && m_LogoWord != NULL) {
+        const int mark_h = Gfx_Px(Gfx_ImageHeight(m_LogoMark));
+        const int mark_w = Gfx_ImageWidth(m_LogoMark) * mark_h / Gfx_ImageHeight(m_LogoMark);
+        Gfx_DrawImage(m_LogoMark, margin, middle - mark_h / 2, mark_w, mark_h);
+        const int word_h = Gfx_Px(Gfx_ImageHeight(m_LogoWord));
+        const int word_w = Gfx_ImageWidth(m_LogoWord) * word_h / Gfx_ImageHeight(m_LogoWord);
+        Gfx_DrawImage(m_LogoWord, margin + mark_w + Gfx_Px(10), middle - word_h / 2 + Gfx_Px(1), word_w, word_h);
+    } else {
+        Gfx_TextMiddle(margin, middle, Gfx_Px(28), COLOR_TEXT, ALIGN_LEFT, "Tombs Nexus");
+    }
     const char *who = m.account ? m.account : (m.online ? "Not signed in" : "Offline");
     if (!m.refreshed && m.account == NULL) {
         who = "Connecting...";
     }
-    Gfx_Text(Gfx_Width() - margin, Gfx_Px(24), Gfx_Px(20), COLOR_DIM, ALIGN_RIGHT, who);
-    Gfx_FillRect(margin, Gfx_Px(60), Gfx_Width() - 2 * margin, Gfx_Px(2), COLOR_GOLD);
+    const int size = Gfx_Px(18);
+    const int right = Gfx_Width() - margin;
+    Gfx_TextMiddle(right, middle, size, m.account ? COLOR_TEXT : COLOR_DIM, ALIGN_RIGHT, who);
+    // Online or not, at a glance.
+    const int dot = Gfx_Px(8);
+    Gfx_FillRound(right - Gfx_TextWidth(size, who) - Gfx_Px(10) - dot, middle - dot / 2, dot, dot, dot / 2,
+                  m.online ? COLOR_GOLD : COLOR_LINE);
+    Gfx_FillRect(margin, Gfx_Px(56), Gfx_Width() - 2 * margin, Gfx_Px(1), COLOR_LINE);
 }
 
 static void draw_status(void)
@@ -1325,42 +1364,70 @@ static void draw_status(void)
     }
     const int margin = Gfx_Px(20);
     Gfx_TextWrapped(
-        margin, Gfx_Height() - Gfx_Px(92), Gfx_Width() - 2 * margin,
+        margin, Gfx_Height() - Gfx_Px(84), Gfx_Width() - 2 * margin,
         Gfx_Px(18), m.status_is_error ? COLOR_ERROR : COLOR_GOLD, m.status);
+}
+
+// A list of rows beside the panel: draws rows first..first+visible.
+static int list_first(const int selected, const int count, const int visible)
+{
+    int first = selected - visible / 2;
+    if (first > count - visible) {
+        first = count - visible;
+    }
+    return first < 0 ? 0 : first;
+}
+
+// Rows of the lists: their height, and the room between them.
+#define ROW_H Gfx_Px(36)
+#define ROW_PITCH Gfx_Px(41)
+
+static void draw_row(const int x, const int y, const int width, const int height, const bool selected)
+{
+    Gfx_FillRound(x, y, width, height, Gfx_Px(8), selected ? COLOR_SELECTED : COLOR_PANEL);
+    if (selected) {
+        Gfx_FillRound(x + Gfx_Px(6), y + Gfx_Px(8), Gfx_Px(4), height - Gfx_Px(16), Gfx_Px(2), COLOR_GOLD);
+    }
+}
+
+// How many rows fit from top down to the status line.
+static int rows_visible(const int top)
+{
+    return (Gfx_Height() - Gfx_Px(88) - top + (ROW_PITCH - ROW_H)) / ROW_PITCH;
+}
+
+// A row's name, cut off before what is on its right.
+static void draw_row_text(const int x, const int y, const int width, const char *const name, const COLOR name_color,
+                          const char *const right, const COLOR right_color)
+{
+    const int middle = y + ROW_H / 2;
+    const int right_w = right && right[0] ? Gfx_TextWidth(Gfx_Px(16), right) + Gfx_Px(16) : 0;
+    Gfx_Clip(x, y, width - right_w - Gfx_Px(8), ROW_H);
+    Gfx_TextMiddle(x + Gfx_Px(20), middle, Gfx_Px(21), name_color, ALIGN_LEFT, name);
+    Gfx_Unclip();
+    if (right_w > 0) {
+        Gfx_TextMiddle(x + width - Gfx_Px(14), middle, Gfx_Px(16), right_color, ALIGN_RIGHT, right);
+    }
 }
 
 static void draw_games(void)
 {
     const int margin = Gfx_Px(20);
-    const int row = Gfx_Px(34);
-    const int top = Gfx_Px(106);
-    const int size = Gfx_Px(22);
+    const int top = Gfx_Px(104);
+    const int width = Gfx_Width() - 2 * margin;
 
     if (m.catalog.count == 0) {
         Gfx_TextWrapped(
-            margin, top, Gfx_Width() - 2 * margin, size, COLOR_DIM,
+            margin, top, width, Gfx_Px(20), COLOR_DIM,
             m.refreshed ? "The server offers no games right now."
                         : "Asking the server what it offers...");
     }
-    const int visible = (Gfx_Height() - top - Gfx_Px(110)) / row;
-    int first = m.selected - visible / 2;
-    if (first > m.catalog.count - visible) {
-        first = m.catalog.count - visible;
-    }
-    if (first < 0) {
-        first = 0;
-    }
+    const int visible = rows_visible(top);
+    const int first = list_first(m.selected, m.catalog.count, visible);
     for (int i = first; i < m.catalog.count && i < first + visible; i++) {
         const GAME *const game = &m.catalog.games[i];
-        const int y = top + (i - first) * row;
-        const bool selected = i == m.selected;
-        Gfx_FillRect(margin, y, Gfx_Width() - 2 * margin, row - Gfx_Px(4),
-                     selected ? COLOR_SELECTED : COLOR_PANEL);
-        if (selected) {
-            Gfx_FillRect(margin, y, Gfx_Px(4), row - Gfx_Px(4), COLOR_GOLD);
-        }
-        Gfx_Text(margin + Gfx_Px(14), y + Gfx_Px(3), size, COLOR_TEXT, ALIGN_LEFT, game->name);
-
+        const int y = top + (i - first) * ROW_PITCH;
+        draw_row(margin, y, width, ROW_H, i == m.selected);
         char right[64];
         COLOR right_color = COLOR_DIM;
         if (Install_IsInstalled(m.data_dir, game->id)) {
@@ -1371,8 +1438,7 @@ static void draw_games(void)
         } else {
             snprintf(right, sizeof(right), "Locked");
         }
-        Gfx_Text(Gfx_Width() - margin - Gfx_Px(14), y + Gfx_Px(5), Gfx_Px(18),
-                 right_color, ALIGN_RIGHT, right);
+        draw_row_text(margin, y, width, game->name, COLOR_TEXT, right, right_color);
     }
 
     // What the selected game needs, above the prompts.
@@ -1387,7 +1453,7 @@ static void draw_games(void)
         }
     }
     if (hint != NULL && (m.status[0] == '\0' || SDL_TICKS_PASSED(SDL_GetTicks(), m.status_until))) {
-        Gfx_Text(margin, Gfx_Height() - Gfx_Px(92), Gfx_Px(18), COLOR_DIM, ALIGN_LEFT, hint);
+        Gfx_Text(margin, Gfx_Height() - Gfx_Px(84), Gfx_Px(18), COLOR_DIM, ALIGN_LEFT, hint);
     }
     draw_status();
 
@@ -1408,47 +1474,49 @@ static void draw_games(void)
 }
 
 // The tabs along the top, L1 and R1 moving between them.
+// The tabs along the top, L1 and R1 moving between them.
 static void draw_tabs(void)
 {
     const int margin = Gfx_Px(20);
-    const int y = Gfx_Px(70);
-    const int size = Gfx_Px(22);
+    const int middle = Gfx_Px(80);
+    const int size = Gfx_Px(21);
     int x = margin;
-    Gfx_Text(x, y + Gfx_Px(2), Gfx_Px(16), COLOR_DIM, ALIGN_LEFT, "L1");
-    x += Gfx_Px(30);
+    x += draw_button(x, middle, ACTION_TAB_LEFT, true) + Gfx_Px(16);
     for (int i = 0; i < TAB_COUNT; i++) {
         const bool current = i == (int)m.tab;
         const int width = Gfx_TextWidth(size, TAB_NAMES[i]);
-        Gfx_Text(x, y, size, current ? COLOR_GOLD : COLOR_DIM, ALIGN_LEFT, TAB_NAMES[i]);
+        Gfx_TextMiddle(x, middle, size, current ? COLOR_TEXT : COLOR_DIM, ALIGN_LEFT, TAB_NAMES[i]);
         if (current) {
-            Gfx_FillRect(x, y + Gfx_Px(28), width, Gfx_Px(2), COLOR_GOLD);
+            Gfx_FillRound(x, middle + Gfx_Px(13), width, Gfx_Px(3), Gfx_Px(1), COLOR_GOLD);
         }
-        x += width + Gfx_Px(26);
+        x += width + Gfx_Px(24);
     }
-    Gfx_Text(x - Gfx_Px(6), y + Gfx_Px(2), Gfx_Px(16), COLOR_DIM, ALIGN_LEFT, "R1");
+    draw_button(x - Gfx_Px(8), middle, ACTION_TAB_RIGHT, true);
 }
 
+// A level's facts, one to a line, as far as they go: the height used.
 // A level's facts, one to a line, as far as they go: the height used.
 static int draw_level_facts(const LEVEL *const level, const int x, const int y, const int width, const int size)
 {
     int used = 0;
     char line[160];
     if (level->authors && level->authors[0]) {
-        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_TEXT, level->authors);
+        snprintf(line, sizeof(line), "by %s", level->authors);
+        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_GOLD, line);
     }
     if (level->difficulty || level->duration) {
         snprintf(line, sizeof(line), "%s%s%s", level->difficulty ? level->difficulty : "",
-                 level->difficulty && level->duration ? " \xc2\xb7 " : "", level->duration ? level->duration : "");
-        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_DIM, line);
+                 level->difficulty && level->duration ? "  \xc2\xb7  " : "", level->duration ? level->duration : "");
+        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_TEXT, line);
     }
     if (level->rating) {
-        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_GOLD, level->rating);
+        used += Gfx_TextWrapped(x, y + used, width, size, COLOR_TEXT, level->rating);
     }
     char bytes[32] = "";
     if (level->size > 0) {
         format_size(bytes, sizeof(bytes), level->size);
     }
-    snprintf(line, sizeof(line), "%s%s%s", bytes, bytes[0] && level->release ? " \xc2\xb7 " : "",
+    snprintf(line, sizeof(line), "%s%s%s", bytes, bytes[0] && level->release ? "  \xc2\xb7  " : "",
              level->release ? level->release : "");
     if (line[0]) {
         used += Gfx_TextWrapped(x, y + used, width, size, COLOR_DIM, line);
@@ -1460,65 +1528,57 @@ static int draw_level_facts(const LEVEL *const level, const int x, const int y, 
 }
 
 // The panel beside a list of levels: the selected one's cover and facts.
+// A cover in its frame: filling it, corners rounded; dots while it loads.
+static void draw_cover(const GFX_IMAGE *const image, const bool loading, const int x, const int y, const int w, const int h)
+{
+    Gfx_FillRound(x, y, w, h, Gfx_Px(10), COLOR_PANEL);
+    if (image != NULL) {
+        Gfx_DrawImageCover(image, x, y, w, h);
+        Gfx_RoundCorners(x, y, w, h, Gfx_Px(10), COLOR_BACKGROUND);
+    } else if (loading) {
+        const int dot = Gfx_Px(6);
+        const int lit = (int)(SDL_GetTicks() / 300 % 3);
+        for (int i = 0; i < 3; i++) {
+            Gfx_FillRound(x + w / 2 + (i - 1) * Gfx_Px(14) - dot / 2, y + h / 2 - dot / 2, dot, dot, dot / 2,
+                          i == lit ? COLOR_GOLD : COLOR_LINE);
+        }
+    }
+}
+
+// The panel beside a list of levels: the selected one's cover and facts.
 static void draw_level_panel(const LEVEL *const level, const int x, const int y, const int width)
 {
     if (level == NULL) {
         return;
     }
-    const int cover_h = width * 3 / 4;
-    Gfx_FillRect(x, y, width, cover_h, COLOR_PANEL);
-    if (m.preview && level->cover && m.preview_path && strcmp(m.preview_path, level->cover) == 0) {
-        Gfx_DrawImage(m.preview, x, y, width, cover_h);
-    } else if (level->cover) {
-        Gfx_Text(x + width / 2, y + cover_h / 2 - Gfx_Px(10), Gfx_Px(16), COLOR_DIM, ALIGN_CENTER, "...");
-    }
-    draw_level_facts(level, x, y + cover_h + Gfx_Px(8), width, Gfx_Px(17));
+    const int cover_h = width * 9 / 16;
+    const bool shown = m.preview && level->cover && m.preview_path && strcmp(m.preview_path, level->cover) == 0;
+    draw_cover(shown ? m.preview : NULL, level->cover != NULL, x, y, width, cover_h);
+    draw_level_facts(level, x, y + cover_h + Gfx_Px(10), width, Gfx_Px(17));
 }
 
-// A list of rows beside the panel: draws rows first..first+visible.
-static int list_first(const int selected, const int count, const int visible)
-{
-    int first = selected - visible / 2;
-    if (first > count - visible) {
-        first = count - visible;
-    }
-    return first < 0 ? 0 : first;
-}
 
-static void draw_row(const int x, const int y, const int width, const int height, const bool selected)
-{
-    Gfx_FillRect(x, y, width, height, selected ? COLOR_SELECTED : COLOR_PANEL);
-    if (selected) {
-        Gfx_FillRect(x, y, Gfx_Px(4), height, COLOR_GOLD);
-    }
-}
 
 static void draw_mine(void)
 {
     const int margin = Gfx_Px(20);
-    const int top = Gfx_Px(106);
-    const int panel_w = Gfx_Px(230);
-    const int list_w = Gfx_Width() - 3 * margin / 2 - panel_w - margin;
-    const int row = Gfx_Px(34);
+    const int top = Gfx_Px(104);
+    const int panel_w = Gfx_Px(236);
+    const int list_w = Gfx_Width() - 2 * margin - panel_w - Gfx_Px(14);
     if (m.mine.count == 0) {
         Gfx_TextWrapped(margin, top, Gfx_Width() - 2 * margin, Gfx_Px(20), COLOR_DIM,
                         "No custom levels yet. Find some in the TRCustoms tab; levels you add on "
                         "tombs.nexus show up here too.");
         return;
     }
-    const int visible = (Gfx_Height() - top - Gfx_Px(110)) / row;
+    const int visible = rows_visible(top);
     const int first = list_first(m.mine_selected, m.mine.count, visible);
     for (int i = first; i < m.mine.count && i < first + visible; i++) {
         const MY_LEVEL *const level = &m.mine.items[i];
-        const int y = top + (i - first) * row;
-        draw_row(margin, y, list_w, row - Gfx_Px(4), i == m.mine_selected);
-        const char *const state = level->installed ? "Ready" : "In your cloud";
-        const int state_w = Gfx_TextWidth(Gfx_Px(16), state);
-        Gfx_Clip(margin, y, list_w - state_w - Gfx_Px(24), row);
-        Gfx_Text(margin + Gfx_Px(14), y + Gfx_Px(4), Gfx_Px(20), COLOR_TEXT, ALIGN_LEFT, level->name);
-        Gfx_Unclip();
-        Gfx_Text(margin + list_w - Gfx_Px(10), y + Gfx_Px(7), Gfx_Px(16),
-                 level->installed ? COLOR_GOLD : COLOR_DIM, ALIGN_RIGHT, state);
+        const int y = top + (i - first) * ROW_PITCH;
+        draw_row(margin, y, list_w, ROW_H, i == m.mine_selected);
+        draw_row_text(margin, y, list_w, level->name, COLOR_TEXT, level->installed ? "Ready" : "In your cloud",
+                      level->installed ? COLOR_GOLD : COLOR_DIM);
     }
     const MY_LEVEL *const selected = &m.mine.items[m.mine_selected];
     if (selected->summary.name) {
@@ -1526,55 +1586,79 @@ static void draw_mine(void)
     }
 }
 
+// The filter over TRCustoms' list: the game (left and right), the order (Y)
+// and the search (Start).
+static void draw_filter(const int x, const int middle, const int list_w)
+{
+    const int size = Gfx_Px(17);
+    const int chip_h = Gfx_Px(26);
+    const int arrow = Gfx_Px(6);
+    int cx = x;
+    Gfx_FillTriangle(cx, middle, cx + arrow + Gfx_Px(2), middle - arrow - Gfx_Px(1), cx + arrow + Gfx_Px(2),
+                     middle + arrow + Gfx_Px(1), COLOR_GOLD);
+    cx += arrow + Gfx_Px(10);
+    for (int game = 1; game <= 3; game++) {
+        char name[8];
+        snprintf(name, sizeof(name), "TR%d", game);
+        const int chip_w = Gfx_TextWidth(size, name) + Gfx_Px(20);
+        const bool current = game == m.browse_game;
+        Gfx_FillRound(cx, middle - chip_h / 2, chip_w, chip_h, chip_h / 2, current ? COLOR_GOLD : COLOR_PANEL);
+        Gfx_TextMiddle(cx + chip_w / 2, middle, size, current ? COLOR_BACKGROUND : COLOR_DIM, ALIGN_CENTER, name);
+        cx += chip_w + Gfx_Px(6);
+    }
+    cx += Gfx_Px(4);
+    Gfx_FillTriangle(cx + arrow + Gfx_Px(2), middle, cx, middle - arrow - Gfx_Px(1), cx, middle + arrow + Gfx_Px(1),
+                     COLOR_GOLD);
+    cx += arrow + Gfx_Px(20);
+
+    cx += draw_button(cx, middle, ACTION_OTHER, true) + Gfx_Px(7);
+    cx += Gfx_TextMiddle(cx, middle, size, COLOR_TEXT, ALIGN_LEFT, Levels_SortName(m.browse_sort)) + Gfx_Px(16);
+
+    if (m.search[0]) {
+        char quoted[80];
+        snprintf(quoted, sizeof(quoted), "\xe2\x80\x9c%s\xe2\x80\x9d", m.search);
+        const int chip_w = Gfx_TextWidth(size, quoted) + Gfx_Px(20);
+        if (cx + chip_w <= x + list_w) {
+            Gfx_FillRound(cx, middle - chip_h / 2, chip_w, chip_h, chip_h / 2, COLOR_PANEL);
+            Gfx_TextMiddle(cx + chip_w / 2, middle, size, COLOR_TEXT, ALIGN_CENTER, quoted);
+        }
+    } else if (m.browse_loaded && m.browse.total > 0) {
+        char total[32];
+        snprintf(total, sizeof(total), "%d levels", m.browse.total);
+        Gfx_TextMiddle(x + list_w, middle, Gfx_Px(16), COLOR_DIM, ALIGN_RIGHT, total);
+    }
+}
+
 static void draw_browse(void)
 {
     const int margin = Gfx_Px(20);
-    const int panel_w = Gfx_Px(230);
-    const int list_w = Gfx_Width() - 3 * margin / 2 - panel_w - margin;
-    const int row = Gfx_Px(34);
-    int y = Gfx_Px(106);
-
-    char filter[160];
-    snprintf(filter, sizeof(filter), "\xe2\x97\x80 TR%d \xe2\x96\xb6   %s%s%s%s", m.browse_game,
-             Levels_SortName(m.browse_sort), m.search[0] ? "   \xe2\x80\x9c" : "", m.search,
-             m.search[0] ? "\xe2\x80\x9d" : "");
-    Gfx_Text(margin, y, Gfx_Px(18), COLOR_GOLD, ALIGN_LEFT, filter);
-    if (m.browse_loaded && m.browse.total > 0) {
-        char total[32];
-        snprintf(total, sizeof(total), "%d levels", m.browse.total);
-        Gfx_Text(margin + list_w, y, Gfx_Px(18), COLOR_DIM, ALIGN_RIGHT, total);
-    }
-    y += Gfx_Px(30);
+    const int panel_w = Gfx_Px(236);
+    const int list_w = Gfx_Width() - 2 * margin - panel_w - Gfx_Px(14);
+    draw_filter(margin, Gfx_Px(118), list_w);
+    const int top = Gfx_Px(142);
 
     if (m.browse.count == 0) {
-        Gfx_TextWrapped(margin, y, list_w, Gfx_Px(20), COLOR_DIM,
+        Gfx_TextWrapped(margin, top, list_w, Gfx_Px(20), COLOR_DIM,
                         !m.browse_loaded ? "Asking TRCustoms..."
                         : m.search[0]    ? "No levels match. Press B to clear the search."
                                          : "TRCustoms lists no levels here.");
         return;
     }
-    const int visible = (Gfx_Height() - y - Gfx_Px(110)) / row;
+    const int visible = rows_visible(top);
     const int first = list_first(m.browse_selected, m.browse.count, visible);
     for (int i = first; i < m.browse.count && i < first + visible; i++) {
         const LEVEL *const level = &m.browse.items[i];
-        const int top = y + (i - first) * row;
-        draw_row(margin, top, list_w, row - Gfx_Px(4), i == m.browse_selected);
+        const int y = top + (i - first) * ROW_PITCH;
+        draw_row(margin, y, list_w, ROW_H, i == m.browse_selected);
         const MY_LEVEL *const mine = mine_for(level->id);
         const char *const state = mine && mine->installed ? "Ready" : level->unplayable ? "Unplayable" : "";
-        const int state_w = state[0] ? Gfx_TextWidth(Gfx_Px(16), state) + Gfx_Px(14) : 0;
-        Gfx_Clip(margin, top, list_w - state_w - Gfx_Px(10), row);
-        Gfx_Text(margin + Gfx_Px(14), top + Gfx_Px(4), Gfx_Px(20),
-                 level->unplayable ? COLOR_DIM : COLOR_TEXT, ALIGN_LEFT, level->name);
-        Gfx_Unclip();
-        if (state[0]) {
-            Gfx_Text(margin + list_w - Gfx_Px(10), top + Gfx_Px(7), Gfx_Px(16),
-                     level->unplayable ? COLOR_ERROR : COLOR_GOLD, ALIGN_RIGHT, state);
-        }
+        draw_row_text(margin, y, list_w, level->name, level->unplayable ? COLOR_DIM : COLOR_TEXT, state,
+                      level->unplayable ? COLOR_ERROR : COLOR_GOLD);
     }
     if (m.browse.page < m.browse.pages && m.browse_selected >= m.browse.count - 1) {
-        Gfx_Text(margin + list_w / 2, y + visible * row, Gfx_Px(16), COLOR_DIM, ALIGN_CENTER, "Loading more...");
+        Gfx_Text(margin + list_w / 2, top + visible * ROW_PITCH, Gfx_Px(16), COLOR_DIM, ALIGN_CENTER, "Loading more...");
     }
-    draw_level_panel(&m.browse.items[m.browse_selected], Gfx_Width() - margin - panel_w, Gfx_Px(106), panel_w);
+    draw_level_panel(&m.browse.items[m.browse_selected], Gfx_Width() - margin - panel_w, Gfx_Px(104), panel_w);
 }
 
 static void draw_home(void)
@@ -1625,60 +1709,82 @@ static void draw_level(void)
 {
     draw_header();
     const int margin = Gfx_Px(20);
-    const int top = Gfx_Px(74);
-    const int picture_w = Gfx_Px(300);
-    const int picture_h = picture_w * 3 / 4;
-    const int right = margin + picture_w + Gfx_Px(16);
+    const int top = Gfx_Px(72);
+    const int picture_w = Gfx_Px(320);
+    const int picture_h = picture_w * 9 / 16;
+    const int right = margin + picture_w + Gfx_Px(18);
     const int right_w = Gfx_Width() - right - margin;
 
-    Gfx_FillRect(margin, top, picture_w, picture_h, COLOR_PANEL);
     const char *const wanted = level_picture_path();
-    if (m.picture && wanted && m.picture_path && strcmp(wanted, m.picture_path) == 0) {
-        Gfx_DrawImage(m.picture, margin, top, picture_w, picture_h);
-    } else if (wanted) {
-        Gfx_Text(margin + picture_w / 2, top + picture_h / 2 - Gfx_Px(10), Gfx_Px(18), COLOR_DIM, ALIGN_CENTER, "...");
-    }
+    const bool shown = m.picture && wanted && m.picture_path && strcmp(wanted, m.picture_path) == 0;
+    draw_cover(shown ? m.picture : NULL, wanted != NULL, margin, top, picture_w, picture_h);
     const int pictures = 1 + (m.details_loaded ? m.details.screenshot_count : 0);
     if (pictures > 1) {
-        char count[48];
-        snprintf(count, sizeof(count), "\xe2\x97\x80 %d of %d \xe2\x96\xb6", m.picture_index + 1, pictures);
-        Gfx_Text(margin + picture_w / 2, top + picture_h + Gfx_Px(4), Gfx_Px(16), COLOR_DIM, ALIGN_CENTER, count);
+        // Arrows on the picture, and a dot for each one under it.
+        const int middle = top + picture_h / 2;
+        const int disc = Gfx_Px(26);
+        const COLOR shade = { 20, 17, 15, 170 };
+        const int arrow = Gfx_Px(5);
+        for (int side = 0; side < 2; side++) {
+            const int cx = side == 0 ? margin + Gfx_Px(8) + disc / 2 : margin + picture_w - Gfx_Px(8) - disc / 2;
+            Gfx_FillRound(cx - disc / 2, middle - disc / 2, disc, disc, disc / 2, shade);
+            const int dir = side == 0 ? -1 : 1;
+            Gfx_FillTriangle(cx + dir * (arrow + Gfx_Px(1)), middle, cx - dir * arrow, middle - arrow - Gfx_Px(1),
+                             cx - dir * arrow, middle + arrow + Gfx_Px(1), COLOR_TEXT);
+        }
+        const int dot = Gfx_Px(6);
+        const int gap = Gfx_Px(6);
+        const int shown_dots = pictures > 12 ? 12 : pictures;
+        int x = margin + picture_w / 2 - (shown_dots * dot + (shown_dots - 1) * gap) / 2;
+        for (int i = 0; i < shown_dots; i++) {
+            const bool lit = i == (m.picture_index < shown_dots ? m.picture_index : shown_dots - 1);
+            Gfx_FillRound(x, top + picture_h + Gfx_Px(8), dot, dot, dot / 2, lit ? COLOR_GOLD : COLOR_LINE);
+            x += dot + gap;
+        }
     }
 
     int y = top;
-    y += Gfx_TextWrapped(right, y, right_w, Gfx_Px(24), COLOR_GOLD, m.level.name ? m.level.name : "");
+    y += Gfx_TextWrapped(right, y, right_w, Gfx_Px(23), COLOR_TEXT, m.level.name ? m.level.name : "");
     y += Gfx_Px(6);
-    draw_level_facts(&m.level, right, y, right_w, Gfx_Px(18));
+    draw_level_facts(&m.level, right, y, right_w, Gfx_Px(17));
 
     // The description, scrolled with up and down.
-    const int text_top = top + picture_h + Gfx_Px(28);
-    const int text_h = Gfx_Height() - Gfx_Px(56) - text_top;
-    Gfx_Clip(margin, text_top, Gfx_Width() - 2 * margin, text_h);
+    const int text_top = top + picture_h + Gfx_Px(26);
+    const int text_h = Gfx_Height() - Gfx_Px(58) - text_top;
+    const int text_w = Gfx_Width() - 2 * margin - Gfx_Px(12);
+    Gfx_Clip(margin, text_top, text_w, text_h);
     const char *const text = !m.details_loaded ? "Asking TRCustoms..."
         : m.details.description[0]               ? m.details.description
                                                  : "TRCustoms has no description of this level.";
-    const int used = Gfx_TextWrapped(margin, text_top - m.scroll, Gfx_Width() - 2 * margin, Gfx_Px(18),
-                                     COLOR_TEXT, text);
+    const int used = Gfx_TextWrapped(margin, text_top - m.scroll, text_w, Gfx_Px(18), COLOR_TEXT, text);
     Gfx_Unclip();
-    if (m.scroll > used - text_h + Gfx_Px(40)) {
-        m.scroll = used - text_h + Gfx_Px(40) > 0 ? used - text_h + Gfx_Px(40) : 0;
+    if (m.scroll > used - text_h + Gfx_Px(20)) {
+        m.scroll = used - text_h + Gfx_Px(20) > 0 ? used - text_h + Gfx_Px(20) : 0;
+    }
+    if (used > text_h) {
+        // Where the text is scrolled to, at the right edge.
+        const int track_x = Gfx_Width() - margin - Gfx_Px(3);
+        const int thumb_h = text_h * text_h / used;
+        const int thumb_y = text_top + (text_h - thumb_h) * m.scroll / (used - text_h + Gfx_Px(20));
+        Gfx_FillRound(track_x, text_top, Gfx_Px(3), text_h, Gfx_Px(1), COLOR_PANEL);
+        Gfx_FillRound(track_x, thumb_y, Gfx_Px(3), thumb_h, Gfx_Px(1), COLOR_GOLD);
     }
     draw_status();
 
     const MY_LEVEL *const mine = mine_for(m.level.id);
     const bool installed = mine != NULL && mine->installed;
-    const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_BACK };
-    const char *const texts[] = { installed ? "Play" : "Download", "Profiles", "Back" };
     if (installed) {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_BACK };
+        const char *const texts[] = { "Play", "Profiles", "Back" };
         draw_prompts(actions, texts, 3);
     } else if (m.level.unplayable) {
-        const ACTION back[] = { ACTION_BACK };
-        const char *const back_text[] = { "Back" };
-        draw_prompts(back, back_text, 1);
+        const ACTION actions[] = { ACTION_BACK };
+        const char *const texts[] = { "Back" };
+        draw_prompts(actions, texts, 1);
     } else {
-        const ACTION some[] = { ACTION_CONFIRM, ACTION_BACK };
-        const char *const some_text[] = { "Download", "Back" };
-        draw_prompts(some, some_text, 2);
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_BACK };
+        const char *const texts[] = { "Download", "Back" };
+        draw_prompts(actions, texts, 2);
     }
 }
 
@@ -1686,27 +1792,34 @@ static void draw_keyboard(void)
 {
     draw_header();
     const int margin = Gfx_Px(20);
-    int y = Gfx_Px(80);
-    Gfx_Text(margin, y, Gfx_Px(22), COLOR_GOLD, ALIGN_LEFT, "Search TRCustoms");
-    y += Gfx_Px(38);
-    Gfx_FillRect(margin, y, Gfx_Width() - 2 * margin, Gfx_Px(42), COLOR_PANEL);
-    char shown[64];
-    snprintf(shown, sizeof(shown), "%s%s", m.typed, SDL_GetTicks() / 500 % 2 ? "_" : " ");
-    Gfx_Text(margin + Gfx_Px(12), y + Gfx_Px(6), Gfx_Px(26), COLOR_WHITE, ALIGN_LEFT, shown);
-    y += Gfx_Px(62);
+    int y = Gfx_Px(70);
+    char title[48];
+    snprintf(title, sizeof(title), "Search TR%d levels", m.browse_game);
+    Gfx_Text(margin, y, Gfx_Px(21), COLOR_TEXT, ALIGN_LEFT, title);
+    y += Gfx_Px(32);
+    const int field_h = Gfx_Px(44);
+    const int field_w = Gfx_Width() - 2 * margin;
+    Gfx_FillRound(margin, y, field_w, field_h, Gfx_Px(10), COLOR_GOLD);
+    Gfx_FillRound(margin + Gfx_Px(2), y + Gfx_Px(2), field_w - Gfx_Px(4), field_h - Gfx_Px(4), Gfx_Px(8), COLOR_PANEL);
+    const int text_w = Gfx_TextMiddle(margin + Gfx_Px(16), y + field_h / 2, Gfx_Px(24), COLOR_TEXT, ALIGN_LEFT, m.typed);
+    if (SDL_GetTicks() / 500 % 2) {
+        Gfx_FillRect(margin + Gfx_Px(18) + text_w, y + Gfx_Px(11), Gfx_Px(2), field_h - Gfx_Px(22), COLOR_GOLD);
+    }
+    y += field_h + Gfx_Px(16);
 
-    const int key = Gfx_Px(56);
     const int gap = Gfx_Px(6);
-    const int left = (Gfx_Width() - KEY_COLS * key - (KEY_COLS - 1) * gap) / 2;
+    const int key_w = (Gfx_Width() - 2 * margin - (KEY_COLS - 1) * gap) / KEY_COLS;
+    const int key_h = Gfx_Px(46);
+    const int left = (Gfx_Width() - KEY_COLS * key_w - (KEY_COLS - 1) * gap) / 2;
     for (int r = 0; r < KEY_ROW_COUNT; r++) {
         for (int c = 0; c < KEY_COLS; c++) {
             const bool selected = r == m.key_row && c == m.key_col;
-            const int x = left + c * (key + gap);
-            const int top = y + r * (key - Gfx_Px(8) + gap);
-            Gfx_FillRect(x, top, key, key - Gfx_Px(8), selected ? COLOR_GOLD : COLOR_PANEL);
+            const int x = left + c * (key_w + gap);
+            const int top = y + r * (key_h + gap);
+            Gfx_FillRound(x, top, key_w, key_h, Gfx_Px(8), selected ? COLOR_GOLD : COLOR_PANEL);
             const char label[2] = { KEY_ROWS[r][c], '\0' };
-            Gfx_Text(x + key / 2, top + Gfx_Px(8), Gfx_Px(26), selected ? COLOR_BLACK : COLOR_TEXT,
-                     ALIGN_CENTER, label);
+            Gfx_TextMiddle(x + key_w / 2, top + key_h / 2, Gfx_Px(22), selected ? COLOR_BACKGROUND : COLOR_TEXT,
+                           ALIGN_CENTER, label);
         }
     }
 
@@ -1715,24 +1828,37 @@ static void draw_keyboard(void)
     draw_prompts(actions, texts, 4);
 }
 
+// A bar that sweeps while the length of the wait is unknown.
+static void draw_sweep(const int x, const int y, const int width)
+{
+    const int height = Gfx_Px(8);
+    Gfx_FillRound(x, y, width, height, height / 2, COLOR_PANEL);
+    const int part = width / 4;
+    const int travel = width - part;
+    const int phase = (int)(SDL_GetTicks() % 1600);
+    const int offset = phase < 800 ? travel * phase / 800 : travel * (1600 - phase) / 800;
+    Gfx_FillRound(x + offset, y, part, height, height / 2, COLOR_GOLD);
+}
+
 static void draw_convert(void)
 {
     draw_header();
     const int margin = Gfx_Px(20);
-    int y = Gfx_Px(120);
-    y += Gfx_TextWrapped(margin, y, Gfx_Width() - 2 * margin, Gfx_Px(28), COLOR_TEXT,
-                         m.convert_level.name ? m.convert_level.name : "");
-    y += Gfx_Px(30);
-    const int dots = (int)(SDL_GetTicks() / 500 % 4);
+    const int width = Gfx_Width() - 2 * margin;
+    int y = Gfx_Px(110);
+    y += Gfx_TextWrapped(margin, y, width, Gfx_Px(26), COLOR_TEXT, m.convert_level.name ? m.convert_level.name : "");
+    y += Gfx_Px(24);
+    draw_sweep(margin, y, width);
+    y += Gfx_Px(28);
     char line[128];
     if (m.convert.state == PACKAGE_QUEUED && m.convert.position > 1) {
-        snprintf(line, sizeof(line), "Waiting its turn on tombs.nexus: number %d%.*s", m.convert.position, dots, "...");
+        snprintf(line, sizeof(line), "Waiting its turn on tombs.nexus: number %d", m.convert.position);
     } else {
-        snprintf(line, sizeof(line), "Converting it for TRX on tombs.nexus%.*s", dots, "...");
+        snprintf(line, sizeof(line), "Converting it for TRX on tombs.nexus");
     }
-    Gfx_Text(margin, y, Gfx_Px(22), COLOR_GOLD, ALIGN_LEFT, line);
-    y += Gfx_Px(40);
-    Gfx_TextWrapped(margin, y, Gfx_Width() - 2 * margin, Gfx_Px(18), COLOR_DIM,
+    Gfx_Text(margin, y, Gfx_Px(20), COLOR_GOLD, ALIGN_LEFT, line);
+    y += Gfx_Px(36);
+    Gfx_TextWrapped(margin, y, width, Gfx_Px(18), COLOR_DIM,
                     "The server turns the level into a package TRX plays, with what it needs of "
                     "the original game. It usually takes a few seconds; then the download starts.");
 
@@ -1758,46 +1884,31 @@ static void draw_profiles(void)
 {
     draw_header();
     const int margin = Gfx_Px(20);
-    const int row = Gfx_Px(40);
-    const int size = Gfx_Px(24);
+    const int width = Gfx_Width() - 2 * margin;
     const GAME *const game = profiles_game();
-    int y = Gfx_Px(72);
-    Gfx_Text(margin, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, game ? game->name : "");
-    y += Gfx_Px(36);
-    Gfx_Text(margin, y, Gfx_Px(18), COLOR_DIM, ALIGN_LEFT,
+    int y = Gfx_Px(70);
+    Gfx_Text(margin, y, Gfx_Px(23), COLOR_TEXT, ALIGN_LEFT, game ? game->name : "");
+    y += Gfx_Px(32);
+    Gfx_Text(margin, y, Gfx_Px(17), COLOR_DIM, ALIGN_LEFT,
              m.account ? "Each profile is one set of saves, the same on every device."
                        : "Each profile is one set of saves. Sign in to keep them in the cloud.");
-    y += Gfx_Px(32);
+    y += Gfx_Px(34);
 
     const int rows = m.profiles.count + 1;
-    const int visible = (Gfx_Height() - y - Gfx_Px(110)) / row;
-    int first = m.profile_selected - visible / 2;
-    if (first > rows - visible) {
-        first = rows - visible;
-    }
-    if (first < 0) {
-        first = 0;
-    }
+    const int visible = rows_visible(y);
+    const int first = list_first(m.profile_selected, rows, visible);
     for (int i = first; i < rows && i < first + visible; i++) {
-        const int top = y + (i - first) * row;
-        const bool selected = i == m.profile_selected;
-        Gfx_FillRect(margin, top, Gfx_Width() - 2 * margin, row - Gfx_Px(4),
-                     selected ? COLOR_SELECTED : COLOR_PANEL);
-        if (selected) {
-            Gfx_FillRect(margin, top, Gfx_Px(4), row - Gfx_Px(4), COLOR_GOLD);
-        }
+        const int top = y + (i - first) * ROW_PITCH;
+        draw_row(margin, top, width, ROW_H, i == m.profile_selected);
         if (i < m.profiles.count) {
             const PROFILE_ITEM *const item = &m.profiles.items[i];
-            Gfx_Text(margin + Gfx_Px(14), top + Gfx_Px(4), size, COLOR_TEXT, ALIGN_LEFT, item->name);
             char day[32];
             format_day(day, sizeof(day), item->when);
             char *const when = item->played ? xasprintf("Played %s", day) : xstrdup("Not played yet");
-            Gfx_Text(Gfx_Width() - margin - Gfx_Px(14), top + Gfx_Px(8), Gfx_Px(18), COLOR_DIM,
-                     ALIGN_RIGHT, when);
+            draw_row_text(margin, top, width, item->name, COLOR_TEXT, when, COLOR_DIM);
             free(when);
         } else {
-            Gfx_Text(margin + Gfx_Px(14), top + Gfx_Px(4), size, COLOR_GOLD, ALIGN_LEFT,
-                     "+ New profile");
+            draw_row_text(margin, top, width, "+  New profile", COLOR_GOLD, NULL, COLOR_DIM);
         }
     }
     draw_status();
@@ -1820,7 +1931,7 @@ static void draw_pair(void)
         const int quiet = 4;
         const int pixel = (bottom - top) / (modules + 2 * quiet);
         const int side = pixel * (modules + 2 * quiet);
-        Gfx_FillRect(margin, top, side, side, COLOR_WHITE);
+        Gfx_FillRound(margin, top, side, side, Gfx_Px(10), COLOR_WHITE);
         for (int y = 0; y < modules; y++) {
             for (int x = 0; x < modules; x++) {
                 if (qrcodegen_getModule(m.qr, x, y)) {
@@ -1867,20 +1978,22 @@ static void draw_download(void)
     draw_header();
     const int margin = Gfx_Px(20);
     const int width = Gfx_Width() - 2 * margin;
-    int y = Gfx_Px(120);
-    Gfx_Text(Gfx_Width() / 2, y, Gfx_Px(28), COLOR_TEXT, ALIGN_CENTER,
-             m.download_name ? m.download_name : "");
-    y += Gfx_Px(56);
+    int y = Gfx_Px(110);
+    y += Gfx_TextWrapped(margin, y, width, Gfx_Px(26), COLOR_TEXT, m.download_name ? m.download_name : "");
+    y += Gfx_Px(24);
 
     int64_t done, total;
     Task_GetProgress(&done, &total);
     const bool unpacking = SDL_AtomicGet(&m.unpacking) != 0;
-    Gfx_OutlineRect(margin, y, width, Gfx_Px(24), Gfx_Px(2), COLOR_GOLD);
+    const int bar_h = Gfx_Px(8);
     if (total > 0) {
-        const int fill = (int)((width - Gfx_Px(8)) * (done > total ? total : done) / total);
-        Gfx_FillRect(margin + Gfx_Px(4), y + Gfx_Px(4), fill, Gfx_Px(16), COLOR_GOLD);
+        Gfx_FillRound(margin, y, width, bar_h, bar_h / 2, COLOR_PANEL);
+        const int fill = (int)(width * (done > total ? total : done) / total);
+        Gfx_FillRound(margin, y, fill > bar_h ? fill : bar_h, bar_h, bar_h / 2, COLOR_GOLD);
+    } else {
+        draw_sweep(margin, y, width);
     }
-    y += Gfx_Px(40);
+    y += Gfx_Px(28);
 
     char line[128];
     if (unpacking) {
@@ -1889,14 +2002,17 @@ static void draw_download(void)
         char a[32], b[32];
         format_size(a, sizeof(a), done * 1024);
         format_size(b, sizeof(b), total * 1024);
-        snprintf(line, sizeof(line), "Downloading: %s of %s", a, b);
+        snprintf(line, sizeof(line), "%s of %s", a, b);
+        char percent[16];
+        snprintf(percent, sizeof(percent), "%d%%", (int)(100 * (done > total ? total : done) / total));
+        Gfx_Text(margin + width, y, Gfx_Px(20), COLOR_GOLD, ALIGN_RIGHT, percent);
     } else {
         snprintf(line, sizeof(line), "Connecting...");
     }
     if (Task_IsCancelled()) {
         snprintf(line, sizeof(line), "Stopping...");
     }
-    Gfx_Text(Gfx_Width() / 2, y, Gfx_Px(20), COLOR_DIM, ALIGN_CENTER, line);
+    Gfx_Text(margin, y, Gfx_Px(20), COLOR_DIM, ALIGN_LEFT, line);
 
     const ACTION actions[] = { ACTION_BACK };
     const char *const texts[] = { unpacking ? "Stop" : "Pause" };
@@ -1949,6 +2065,7 @@ static void draw(void)
 }
 
 // ------------------------------------------------------------------ main
+
 
 // What the screens fetch by themselves while nothing else runs: TRCustoms'
 // pages as the list is scrolled, pictures, and a conversion's progress.
@@ -2066,6 +2183,19 @@ int main(int argc, char **argv)
         return EXIT_FATAL;
     }
     Input_Init();
+    {
+        // The logo sits beside the font, in the port's directory.
+        char *const dir = xstrdup(font);
+        char *const slash = strrchr(dir, '/');
+        const char *const home = slash ? (*slash = '\0', dir) : ".";
+        char *const mark = xasprintf("%s/logo-mark.png", home);
+        char *const word = xasprintf("%s/logo-word.png", home);
+        m_LogoMark = Gfx_LoadImage(mark);
+        m_LogoWord = Gfx_LoadImage(word);
+        free(mark);
+        free(word);
+        free(dir);
+    }
 
     m.exit_code = EXIT_QUIT;
     m.browse_game = 1;
@@ -2108,6 +2238,8 @@ int main(int argc, char **argv)
     clear_io();
     Cloud_FreeProfiles(&m.profiles);
     Api_FreeCatalog(&m.catalog);
+    Gfx_FreeImage(m_LogoMark);
+    Gfx_FreeImage(m_LogoWord);
     Input_Shutdown();
     Stats_Shutdown();
     Net_Shutdown();
