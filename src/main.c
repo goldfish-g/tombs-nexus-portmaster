@@ -7,6 +7,7 @@
 // Exit codes: 0 to play what --out names, 1 to quit, 2 on a fatal error.
 
 #include "api.h"
+#include "crash.h"
 #include "gfx.h"
 #include "input.h"
 #include "install.h"
@@ -777,6 +778,7 @@ static void usage(void)
 
 int main(int argc, char **argv)
 {
+    Crash_Install();
     const char *font = NULL;
     const char *ca = NULL;
     bool windowed = false;

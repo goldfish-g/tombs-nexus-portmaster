@@ -2,10 +2,9 @@
 
 // Controller and keyboard input, as the menu's actions.
 //
-// SDL names face buttons by position: A is the south button. Handhelds that
-// print their labels the Nintendo way round put A on the east button, so by
-// default Confirm is the east button and Back the south one, and prompts show
-// the labels printed on the buttons. NEXUS_FACE_BUTTONS=xbox swaps them back.
+// A confirms and B goes back, by the labels printed on the buttons: SDL names
+// a handheld's face buttons by those labels, so its A is the button marked A
+// wherever the device puts it.
 
 #include <SDL.h>
 #include <stdbool.h>

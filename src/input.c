@@ -9,7 +9,6 @@
 #define REPEAT_EVERY_MS 110
 #define STICK_THRESHOLD 16000
 
-static bool m_Nintendo = true;
 static SDL_GameController *m_Controller = NULL;
 
 static ACTION m_Held = ACTION_NONE;
@@ -36,8 +35,6 @@ static void open_first_controller(void)
 
 void Input_Init(void)
 {
-    const char *const layout = getenv("NEXUS_FACE_BUTTONS");
-    m_Nintendo = layout == NULL || strcmp(layout, "xbox") != 0;
     open_first_controller();
 }
 
@@ -84,13 +81,13 @@ static ACTION from_button(const Uint8 button)
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
         return ACTION_RIGHT;
     case SDL_CONTROLLER_BUTTON_A:
-        return m_Nintendo ? ACTION_BACK : ACTION_CONFIRM;
+        return ACTION_CONFIRM;
     case SDL_CONTROLLER_BUTTON_B:
-        return m_Nintendo ? ACTION_CONFIRM : ACTION_BACK;
+        return ACTION_BACK;
     case SDL_CONTROLLER_BUTTON_X:
-        return m_Nintendo ? ACTION_OTHER : ACTION_ACCOUNT;
+        return ACTION_ACCOUNT;
     case SDL_CONTROLLER_BUTTON_Y:
-        return m_Nintendo ? ACTION_ACCOUNT : ACTION_OTHER;
+        return ACTION_OTHER;
     default:
         return ACTION_NONE;
     }
