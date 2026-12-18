@@ -30,6 +30,12 @@ bool Net_Request(
     const char *method, const char *url, const char *json_body,
     NET_RESPONSE *response);
 
+// A request with a body of any type, such as a save file; content_type NULL
+// sends none. The answer's body may hold any bytes: body_size says how many.
+bool Net_Send(
+    const char *method, const char *url, const char *content_type,
+    const void *body, size_t body_size, NET_RESPONSE *response);
+
 // Called while downloading; a non-zero answer stops the download.
 typedef int (*NET_PROGRESS_FUNC)(void *user, int64_t done, int64_t total);
 

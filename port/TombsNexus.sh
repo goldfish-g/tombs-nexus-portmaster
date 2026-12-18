@@ -26,13 +26,14 @@ mkdir -p "$DATA"
 cd "$GAMEDIR"
 
 # Tombs Nexus keeps games, settings and saves of its own, apart from what TRX
-# alone uses.
+# alone uses. TRX's own files are linked into $DATA/trx, its home here, so it
+# never reads the saves the TRX port keeps in its directory.
+export TRX_DIR="$DATA/trx"
 export TRX_CONFIG_DIR="$DATA/trx/cfg"
 export TRX_GAMES_DIR="$DATA/trx/games"
 export TRX_CACHE_DIR="$DATA/trx/cache"
 export TRX_SCREENSHOTS_DIR="$DATA/screenshots"
-export TRX_SAVES_DIR="$DATA/profiles/local/saves"
-mkdir -p "$TRX_CONFIG_DIR" "$TRX_GAMES_DIR" "$TRX_CACHE_DIR" "$TRX_SCREENSHOTS_DIR" "$TRX_SAVES_DIR"
+mkdir -p "$TRX_CONFIG_DIR" "$TRX_GAMES_DIR" "$TRX_CACHE_DIR" "$TRX_SCREENSHOTS_DIR"
 
 # Neither program needs gptokeyb: both read the controller through SDL.
 pm_platform_helper "$GAMEDIR/nexus"
@@ -46,8 +47,11 @@ while :; do
         --ca "$GAMEDIR/cacert.pem" \
         >> "$GAMEDIR/nexus.log" 2>&1
     [ $? -eq 0 ] && [ -s "$NEXT" ] || break
-    mod=$(cat "$NEXT")
+    # The game to play, and where the profile it plays keeps its saves.
+    mod=$(sed -n 1p "$NEXT")
+    saves=$(sed -n 2p "$NEXT")
     rm -f "$NEXT"
-    (cd "$TRXDIR" && "$TRXDIR/TRX" --mod "$mod") > "$GAMEDIR/trx.log" 2>&1
+    mkdir -p "$saves"
+    (cd "$TRX_DIR" && TRX_SAVES_DIR="$saves" "$TRXDIR/TRX" --mod "$mod") > "$GAMEDIR/trx.log" 2>&1
 done
 pm_finish

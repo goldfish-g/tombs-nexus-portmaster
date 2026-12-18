@@ -185,6 +185,16 @@ bool Net_Request(
     const char *const method, const char *const url, const char *const json_body,
     NET_RESPONSE *const response)
 {
+    return Net_Send(
+        method, url, json_body ? "application/json" : NULL, json_body,
+        json_body ? strlen(json_body) : 0, response);
+}
+
+bool Net_Send(
+    const char *const method, const char *const url,
+    const char *const content_type, const void *const body,
+    const size_t body_size, NET_RESPONSE *const response)
+{
     memset(response, 0, sizeof(*response));
     TRANSFER transfer = { .response = response };
     CURL *const curl = new_handle(url, &transfer);
@@ -194,10 +204,13 @@ bool Net_Request(
     }
 
     struct curl_slist *headers = common_headers(NULL);
-    headers = curl_slist_append(headers, "Accept: application/json");
-    if (json_body != NULL) {
-        headers = curl_slist_append(headers, "Content-Type: application/json");
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_body);
+    headers = curl_slist_append(headers, "Accept: application/json, application/octet-stream");
+    if (content_type != NULL) {
+        char header[128];
+        snprintf(header, sizeof(header), "Content-Type: %s", content_type);
+        headers = curl_slist_append(headers, header);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_size);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
     }
     curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);

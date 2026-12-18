@@ -106,7 +106,9 @@ bool Install_MirrorTrx(
         if (length > 0 && line[length - 1] == '\r') {
             line[length - 1] = '\0';
         }
-        if ((strncmp(line, "games/", 6) != 0 && strncmp(line, "cfg/", 4) != 0)
+        // What TRX reads from its home: games, settings, scripts and modules.
+        if ((strncmp(line, "games/", 6) != 0 && strncmp(line, "cfg/", 4) != 0
+             && strncmp(line, "scripts/", 8) != 0 && strncmp(line, "modules/", 8) != 0)
             || !is_safe_relative_path(line)) {
             continue;
         }

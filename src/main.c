@@ -1,12 +1,15 @@
 // Tombs Nexus for PortMaster: the launcher's menu.
 //
 // It signs the device in, lists the games the server offers, downloads them
-// and, when the player picks one, writes the mod to play into --out and
-// exits; the port's script runs TRX and starts the launcher again after.
+// and, when the player picks one, writes the mod to play and the folder of
+// the profile's saves into --out, one per line, and exits; the port's script
+// runs TRX and starts the launcher again after. Cloud saves sync when it
+// starts, so right after a game, and before a game starts.
 //
 // Exit codes: 0 to play what --out names, 1 to quit, 2 on a fatal error.
 
 #include "api.h"
+#include "cloud.h"
 #include "crash.h"
 #include "gfx.h"
 #include "input.h"
@@ -42,6 +45,7 @@ typedef enum {
     SCREEN_HOME,
     SCREEN_PAIR,
     SCREEN_DOWNLOAD,
+    SCREEN_PROFILES,
     SCREEN_NO_TRX,
 } SCREEN;
 
@@ -59,6 +63,7 @@ typedef struct {
     // in
     char *state;
     GAME game;
+    bool signed_in;
     // out
     bool ok;
     char *catalog_json;
@@ -67,6 +72,9 @@ typedef struct {
     char *token;
     PAIR_STATUS pair;
     char message[256];
+    // Cloud saves, when signed in.
+    bool synced;
+    CLOUD_RESULT sync;
 } JOB_IO;
 
 static struct {
@@ -81,6 +89,11 @@ static struct {
     bool quit;
     int exit_code;
     char *play_mod;
+    char *play_saves;
+
+    PROFILE_LIST profiles;
+    int profile_selected;
+    char *profiles_game; // its catalog id
 
     CATALOG catalog;
     bool online;
@@ -182,6 +195,9 @@ static int job_refresh(void *const unused)
     m.io.ok = Api_FetchMe(&m.io.account, &error)
         && Api_FetchCatalog(&m.io.catalog_json, &error);
     snprintf(m.io.message, sizeof(m.io.message), "%s", error.message);
+    if (m.io.ok && m.io.account != NULL) {
+        m.io.synced = Cloud_Sync(m.data_dir, &m.io.sync);
+    }
     return 0;
 }
 
@@ -262,6 +278,11 @@ static int job_download(void *const unused)
 static int job_prepare(void *const unused)
 {
     (void)unused;
+    // The cloud's latest saves come down first; without a connection the game
+    // plays with what this device has, and they meet at the next sync.
+    if (m.io.signed_in) {
+        m.io.synced = Cloud_Sync(m.data_dir, &m.io.sync);
+    }
     INSTALL_ERROR error = { { 0 } };
     m.io.ok = Install_MirrorTrx(m.trx_dir, m.root, &error);
     snprintf(m.io.message, sizeof(m.io.message), "%s", error.message);
@@ -334,13 +355,62 @@ static void start_download(const GAME *const game)
     start_job(JOB_DOWNLOAD, job_download);
 }
 
-static void start_play(const GAME *const game)
+// A new profile's name: the game's, numbered after the first.
+static char *new_profile_name(const GAME *const game, const int existing)
 {
+    return existing == 0 ? xstrdup(game->name) : xasprintf("%s %d", game->name, existing + 1);
+}
+
+// Plays a game with a profile: the one given, else the one played last, else
+// a new one, as the web app does.
+static void start_play(const GAME *const game, const char *const profile_id)
+{
+    char *id = profile_id ? xstrdup(profile_id) : NULL;
+    if (id == NULL) {
+        PROFILE_LIST list = Cloud_ListProfiles(m.data_dir, game->mod);
+        if (list.count > 0) {
+            id = xstrdup(list.items[0].id);
+        } else {
+            char *const name = new_profile_name(game, 0);
+            id = Cloud_CreateProfile(m.data_dir, game, name);
+            free(name);
+        }
+        Cloud_FreeProfiles(&list);
+    }
+    if (id == NULL || !Cloud_MarkPlayed(m.data_dir, id)) {
+        set_status(true, "Could not keep a profile for %s on the card.", game->name);
+        free(id);
+        return;
+    }
     clear_io();
+    m.io.signed_in = m.account != NULL;
     free(m.play_mod);
+    free(m.play_saves);
     m.play_mod = xstrdup(game->mod);
-    set_status(false, "Getting %s ready...", game->name);
+    m.play_saves = Cloud_SavesDir(m.data_dir, id, game->mod);
+    free(id);
+    set_status(false, m.io.signed_in ? "Fetching your saves..." : "Getting %s ready...", game->name);
     start_job(JOB_PREPARE, job_prepare);
+}
+
+static void open_profiles(const GAME *const game)
+{
+    Cloud_FreeProfiles(&m.profiles);
+    m.profiles = Cloud_ListProfiles(m.data_dir, game->mod);
+    m.profile_selected = 0;
+    free(m.profiles_game);
+    m.profiles_game = xstrdup(game->id);
+    m.screen = SCREEN_PROFILES;
+}
+
+static GAME *profiles_game(void)
+{
+    for (int i = 0; i < m.catalog.count; i++) {
+        if (m.profiles_game && strcmp(m.catalog.games[i].id, m.profiles_game) == 0) {
+            return &m.catalog.games[i];
+        }
+    }
+    return NULL;
 }
 
 // A job ended: act on what it brought back.
@@ -360,6 +430,9 @@ static void finish_job(void)
             char *const path = data_path("catalog.json");
             write_file_atomic(path, m.io.catalog_json, strlen(m.io.catalog_json));
             free(path);
+            if (m.account != NULL && !m.io.synced) {
+                set_status(true, "Saves did not sync: %s", m.io.sync.message);
+            }
         } else {
             set_status(true, "Offline: %s", m.io.message);
         }
@@ -421,9 +494,17 @@ static void finish_job(void)
             set_status(true, "%s", m.io.message);
             break;
         }
-        if (!write_file_atomic(m.out_path, m.play_mod, strlen(m.play_mod))) {
-            set_status(true, "Could not hand the game over to TRX.");
-            break;
+        if (m.io.signed_in && !m.io.synced) {
+            log_error("Playing without syncing: %s", m.io.sync.message);
+        }
+        {
+            char *const next = xasprintf("%s\n%s\n", m.play_mod, m.play_saves);
+            const bool written = write_file_atomic(m.out_path, next, strlen(next));
+            free(next);
+            if (!written) {
+                set_status(true, "Could not hand the game over to TRX.");
+                break;
+            }
         }
         m.exit_code = EXIT_PLAY;
         m.quit = true;
@@ -456,7 +537,7 @@ static void home_action(const ACTION action)
             break;
         }
         if (Install_IsInstalled(m.data_dir, game->id)) {
-            start_play(game);
+            start_play(game, NULL);
         } else if (!m.online) {
             set_status(true, "Downloading needs a connection.");
         } else if (game->unlocked) {
@@ -484,7 +565,12 @@ static void home_action(const ACTION action)
         }
         break;
     case ACTION_OTHER:
-        if (!Task_IsRunning()) {
+        if (Task_IsRunning()) {
+            break;
+        }
+        if (game != NULL && Install_IsInstalled(m.data_dir, game->id)) {
+            open_profiles(game);
+        } else {
             start_refresh();
         }
         break;
@@ -492,6 +578,46 @@ static void home_action(const ACTION action)
     case ACTION_QUIT:
         m.exit_code = EXIT_QUIT;
         m.quit = true;
+        break;
+    default:
+        break;
+    }
+}
+
+// The game's profiles, then a row to start a new one.
+static void profiles_action(const ACTION action)
+{
+    const int rows = m.profiles.count + 1;
+    GAME *const game = profiles_game();
+    switch (action) {
+    case ACTION_UP:
+        m.profile_selected = (m.profile_selected + rows - 1) % rows;
+        break;
+    case ACTION_DOWN:
+        m.profile_selected = (m.profile_selected + 1) % rows;
+        break;
+    case ACTION_CONFIRM:
+        if (game == NULL || Task_IsRunning()) {
+            break;
+        }
+        if (m.profile_selected < m.profiles.count) {
+            start_play(game, m.profiles.items[m.profile_selected].id);
+        } else {
+            char *const name = new_profile_name(game, m.profiles.count);
+            char *const id = Cloud_CreateProfile(m.data_dir, game, name);
+            free(name);
+            if (id == NULL) {
+                set_status(true, "Could not make a profile on the card.");
+                break;
+            }
+            start_play(game, id);
+            free(id);
+        }
+        break;
+    case ACTION_BACK:
+        if (!Task_IsRunning()) {
+            m.screen = SCREEN_HOME;
+        }
         break;
     default:
         break;
@@ -512,6 +638,9 @@ static void handle_action(const ACTION action)
     switch (m.screen) {
     case SCREEN_HOME:
         home_action(action);
+        break;
+    case SCREEN_PROFILES:
+        profiles_action(action);
         break;
     case SCREEN_PAIR:
         if (action == ACTION_BACK) {
@@ -642,9 +771,82 @@ static void draw_home(void)
     if (game != NULL && !Install_IsInstalled(m.data_dir, game->id)) {
         confirm = game->unlocked ? "Download" : (m.account ? "Play" : "Sign in");
     }
-    const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK };
-    const char *const texts[] = { confirm, m.account ? "Sign out" : "Sign in", "Quit" };
-    draw_prompts(actions, texts, 3);
+    const bool installed = game != NULL && Install_IsInstalled(m.data_dir, game->id);
+    if (installed) {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_ACCOUNT, ACTION_BACK };
+        const char *const texts[] = { confirm, "Profiles", m.account ? "Sign out" : "Sign in", "Quit" };
+        draw_prompts(actions, texts, 4);
+    } else {
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK };
+        const char *const texts[] = { confirm, m.account ? "Sign out" : "Sign in", "Quit" };
+        draw_prompts(actions, texts, 3);
+    }
+}
+
+// "18 Dec 2026" from an ISO time.
+static void format_day(char *const out, const size_t size, const char *const iso)
+{
+    static const char *const months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    int year, month, day;
+    if (sscanf(iso, "%d-%d-%d", &year, &month, &day) == 3 && month >= 1 && month <= 12) {
+        snprintf(out, size, "%d %s %d", day, months[month - 1], year);
+    } else {
+        snprintf(out, size, "%s", "");
+    }
+}
+
+static void draw_profiles(void)
+{
+    draw_header();
+    const int margin = Gfx_Px(20);
+    const int row = Gfx_Px(40);
+    const int size = Gfx_Px(24);
+    const GAME *const game = profiles_game();
+    int y = Gfx_Px(72);
+    Gfx_Text(margin, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, game ? game->name : "");
+    y += Gfx_Px(36);
+    Gfx_Text(margin, y, Gfx_Px(18), COLOR_DIM, ALIGN_LEFT,
+             m.account ? "Each profile is one set of saves, the same on every device."
+                       : "Each profile is one set of saves. Sign in to keep them in the cloud.");
+    y += Gfx_Px(32);
+
+    const int rows = m.profiles.count + 1;
+    const int visible = (Gfx_Height() - y - Gfx_Px(110)) / row;
+    int first = m.profile_selected - visible / 2;
+    if (first > rows - visible) {
+        first = rows - visible;
+    }
+    if (first < 0) {
+        first = 0;
+    }
+    for (int i = first; i < rows && i < first + visible; i++) {
+        const int top = y + (i - first) * row;
+        const bool selected = i == m.profile_selected;
+        Gfx_FillRect(margin, top, Gfx_Width() - 2 * margin, row - Gfx_Px(4),
+                     selected ? COLOR_SELECTED : COLOR_PANEL);
+        if (selected) {
+            Gfx_FillRect(margin, top, Gfx_Px(4), row - Gfx_Px(4), COLOR_GOLD);
+        }
+        if (i < m.profiles.count) {
+            const PROFILE_ITEM *const item = &m.profiles.items[i];
+            Gfx_Text(margin + Gfx_Px(14), top + Gfx_Px(4), size, COLOR_TEXT, ALIGN_LEFT, item->name);
+            char day[32];
+            format_day(day, sizeof(day), item->when);
+            char *const when = item->played ? xasprintf("Played %s", day) : xstrdup("Not played yet");
+            Gfx_Text(Gfx_Width() - margin - Gfx_Px(14), top + Gfx_Px(8), Gfx_Px(18), COLOR_DIM,
+                     ALIGN_RIGHT, when);
+            free(when);
+        } else {
+            Gfx_Text(margin + Gfx_Px(14), top + Gfx_Px(4), size, COLOR_GOLD, ALIGN_LEFT,
+                     "+ New profile");
+        }
+    }
+    draw_status();
+
+    const ACTION actions[] = { ACTION_CONFIRM, ACTION_BACK };
+    const char *const texts[] = { "Play", "Back" };
+    draw_prompts(actions, texts, 2);
 }
 
 static void draw_pair(void)
@@ -769,6 +971,9 @@ static void draw(void)
     case SCREEN_DOWNLOAD:
         draw_download();
         break;
+    case SCREEN_PROFILES:
+        draw_profiles();
+        break;
     case SCREEN_NO_TRX:
         draw_no_trx();
         break;
@@ -781,7 +986,7 @@ static void draw(void)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: nexus --data DIR --trx DIR --out FILE --font FILE [--ca FILE] [--windowed]\n");
+            "usage: nexus --data DIR --trx DIR --out FILE --font FILE [--ca FILE] [--windowed] [--sync-only]\n");
 }
 
 int main(int argc, char **argv)
@@ -790,6 +995,7 @@ int main(int argc, char **argv)
     const char *font = NULL;
     const char *ca = NULL;
     bool windowed = false;
+    bool sync_only = false;
     for (int i = 1; i < argc; i++) {
         const char *const arg = argv[i];
         const char *const next = i + 1 < argc ? argv[i + 1] : NULL;
@@ -805,6 +1011,8 @@ int main(int argc, char **argv)
             ca = argv[++i];
         } else if (!strcmp(arg, "--windowed")) {
             windowed = true;
+        } else if (!strcmp(arg, "--sync-only")) {
+            sync_only = true;
         } else {
             usage();
             return EXIT_FATAL;
@@ -815,10 +1023,33 @@ int main(int argc, char **argv)
         return EXIT_FATAL;
     }
     m.root = xasprintf("%s/trx", m.data_dir);
+    {
+        // The first builds kept one folder of saves for everything; it was
+        // never written to by a release, so it goes when empty.
+        char *const saves = xasprintf("%s/profiles/local/saves", m.data_dir);
+        char *const local = xasprintf("%s/profiles/local", m.data_dir);
+        rmdir(saves);
+        rmdir(local);
+        free(local);
+        free(saves);
+    }
     unlink(m.out_path);
     if (!make_dirs(m.root)) {
         log_error("cannot create %s", m.root);
         return EXIT_FATAL;
+    }
+
+    // Syncs the cloud saves and nothing else, for testing over SSH.
+    if (sync_only) {
+        if (!Net_Init(ca)) {
+            return EXIT_FATAL;
+        }
+        load_session();
+        CLOUD_RESULT result;
+        const bool ok = Cloud_Sync(m.data_dir, &result);
+        printf("sync %s: %s (%d failed)\n", ok ? "ok" : "failed", result.message, result.failed);
+        Net_Shutdown();
+        return ok ? EXIT_PLAY : EXIT_QUIT;
     }
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
@@ -864,6 +1095,7 @@ int main(int argc, char **argv)
     Task_Cancel();
     Task_Wait();
     clear_io();
+    Cloud_FreeProfiles(&m.profiles);
     Api_FreeCatalog(&m.catalog);
     Input_Shutdown();
     Net_Shutdown();
