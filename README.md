@@ -1,0 +1,32 @@
+# Tombs Nexus for PortMaster
+
+A launcher for handhelds that run [PortMaster](https://portmaster.games),
+bringing [Tombs Nexus](https://github.com/goldfish-g/trx-suite) to the
+[TRX](https://github.com/LostArtefacts/TRX) port: sign in with Steam, download
+the games you own, and keep your saves in the cloud with every other device
+you play on.
+
+It is a port of its own, next to TRX in the Ports list. It does not bundle
+the engine: it plays the TRX port that is already installed, so TRX alone
+stays as it was for anyone who wants just that.
+
+## How it works
+
+- **Its own data.** Games, profiles and saves live in `ports/tombsnexus/data/`,
+  apart from TRX's own. Each cloud profile keeps its saves in a folder of
+  its own, and the launcher points TRX at it.
+- **The launcher hands over to TRX.** Picking a game closes the launcher and
+  starts TRX; quitting TRX brings the launcher back, which uploads the
+  session's saves first. Only one program holds the screen at a time.
+- **Pairing, not passwords.** The console shows a code; signing in with Steam
+  on a phone pairs it with the account.
+
+## Status
+
+Just started. The first version will pair a console, download owned games,
+pick a profile and sync its saves around each session. Custom levels from
+TRCustoms come after.
+
+## Building
+
+C with SDL2, cross-compiled for aarch64 in a container, as the TRX port is.
