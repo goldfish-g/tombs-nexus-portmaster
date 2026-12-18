@@ -852,6 +852,23 @@ static bool sync_profile(SYNC *const sync, const char *const data_dir, cJSON *co
             cJSON_AddItemToObject(mods, item->valuestring, cJSON_CreateTrue());
         }
     }
+    // And those it has a folder of saves for on this card: a game's first
+    // saves are made here before the cloud or the profile knows of them.
+    char *const dir = profile_dir(data_dir, id);
+    DIR *const handle = opendir(dir);
+    if (handle != NULL) {
+        struct dirent *entry;
+        while ((entry = readdir(handle)) != NULL) {
+            char *const saves_dir = xasprintf("%s/%s/saves", dir, entry->d_name);
+            if (valid_mod(entry->d_name) && dir_exists(saves_dir)
+                && !cJSON_GetObjectItemCaseSensitive(mods, entry->d_name)) {
+                cJSON_AddItemToObject(mods, entry->d_name, cJSON_CreateTrue());
+            }
+            free(saves_dir);
+        }
+        closedir(handle);
+    }
+    free(dir);
     const cJSON *const saves = cJSON_GetObjectItemCaseSensitive(there, "saves");
     cJSON_ArrayForEach(item, saves)
     {
