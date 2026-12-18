@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static void fail(INSTALL_ERROR *const error, const char *const fmt, const char *const detail)
 {
@@ -112,9 +113,12 @@ bool Install_MirrorTrx(
         char *const from = xasprintf("%s/%s", trx_dir, line);
         char *const to = xasprintf("%s/%s", root, line);
         if (file_exists(from) && !up_to_date(from, to)) {
-            ok = copy_file(from, to);
+            // A hard link shares the port's copy; cards without them, such
+            // as exFAT ones, get a copy instead.
+            unlink(to);
+            ok = (make_parent_dirs(to) && link(from, to) == 0)
+                || (copy_file(from, to) && (copy_mtime(from, to), true));
             if (ok) {
-                copy_mtime(from, to);
                 copied++;
             } else {
                 fail(error, "Could not copy %s from TRX.", line);
