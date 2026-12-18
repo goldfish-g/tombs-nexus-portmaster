@@ -674,24 +674,24 @@ static void draw_pair(void)
 
     const int width = Gfx_Width() - qr_right - margin;
     int y = top;
-    Gfx_Text(qr_right, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, "Sign in with Steam");
-    y += Gfx_Px(40);
+    // The heading is about the browser, not Steam: people who read "Steam"
+    // reach for the Steam app's scanner, which cannot open this link.
     if (m.qr_ok) {
-        // The Steam app's scanner takes only Steam's own app logins, and
-        // people reach for it on seeing "Steam": this is a web page.
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(28), COLOR_GOLD,
+                             "Open this link in your phone's browser");
+        y += Gfx_Px(10);
         y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
-                             "1. Scan the code with your phone's camera and open "
-                             "the link in your browser.");
-        y += Gfx_Px(4);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(18), COLOR_GOLD,
-                             "Not with the Steam app's scanner: it cannot open this link.");
+                             "Scan the code with your camera app, then sign in "
+                             "there, as on the website.");
         y += Gfx_Px(12);
-        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
-                             "2. Sign in on Steam's page, as on the website.");
+        y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(17), COLOR_DIM,
+                             "Not the Steam app: its scanner cannot open this link.");
         y += Gfx_Px(12);
         y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(17), COLOR_DIM,
                              "This console signs in by itself once you have.");
     } else {
+        Gfx_Text(qr_right, y, Gfx_Px(26), COLOR_GOLD, ALIGN_LEFT, "Sign in");
+        y += Gfx_Px(40);
         y += Gfx_TextWrapped(qr_right, y, width, Gfx_Px(19), COLOR_TEXT,
                              "Asking the server to start a sign-in...");
     }
