@@ -30,3 +30,8 @@ TRCustoms come after.
 ## Building
 
 C with SDL2, cross-compiled for aarch64 in a container, as the TRX port is.
+
+## License
+
+Free software under the GNU General Public License, version 3: see
+[LICENSE](LICENSE).
