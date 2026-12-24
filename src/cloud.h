@@ -12,6 +12,9 @@
 //                                     their path from <mod>/, saves/<mod>/...
 //   profiles/<id>/<mod>/cloud-base.json  what this device and the cloud last
 //                                     agreed the saves were
+//   profiles/<id>/<mod>/cfg/...       the settings TRX plays <mod> with for
+//                                     this profile (settings.h); like the web
+//                                     app's, they stay on the device
 //
 // The calls that reach the server block; make them from a task.
 
@@ -54,6 +57,8 @@ bool Cloud_DeleteProfile(const char *data_dir, const char *id);
 
 // Where TRX keeps the profile's saves when it plays mod.
 char *Cloud_SavesDir(const char *data_dir, const char *id, const char *mod);
+// Where the profile keeps the settings TRX plays mod with.
+char *Cloud_SettingsDir(const char *data_dir, const char *id, const char *mod);
 
 typedef struct {
     // Whether the server could not be reached at all.

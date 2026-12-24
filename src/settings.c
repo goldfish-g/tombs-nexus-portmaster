@@ -1,0 +1,147 @@
+#include "settings.h"
+
+#include "util.h"
+
+#include <cJSON.h>
+
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define STARTING_SETTINGS "starting_settings.json5"
+#define STARTING_MARK "starting_settings.version"
+// Where the settings in TRX's place go back to: TRX's file, then the profile's.
+#define IN_PLAY "settings-in-play"
+
+// A short, stable name for a version of a game's starting settings.
+static void version_of(const char *const text, char out[9])
+{
+    uint32_t hash = 0x811c9dc5u;
+    for (const unsigned char *c = (const unsigned char *)text; *c; c++) {
+        hash ^= *c;
+        hash *= 0x01000193u;
+    }
+    snprintf(out, 9, "%08x", hash);
+}
+
+// The settings with the starting settings laid over them, as text, or NULL to
+// leave them as they are: either does not parse. No settings yet start empty.
+static char *lay(const char *const current_text, const char *const starting_text)
+{
+    cJSON *const laid = cJSON_Parse(starting_text);
+    cJSON *const current = current_text != NULL ? cJSON_Parse(current_text) : cJSON_CreateObject();
+    char *result = NULL;
+    if (cJSON_IsObject(laid) && cJSON_IsObject(current)) {
+        const cJSON *item;
+        cJSON_ArrayForEach(item, laid)
+        {
+            cJSON *const copy = cJSON_Duplicate(item, true);
+            if (cJSON_HasObjectItem(current, item->string)) {
+                cJSON_ReplaceItemInObjectCaseSensitive(current, item->string, copy);
+            } else {
+                cJSON_AddItemToObject(current, item->string, copy);
+            }
+        }
+        result = cJSON_Print(current);
+    }
+    cJSON_Delete(laid);
+    cJSON_Delete(current);
+    return result;
+}
+
+// Lays the game's starting settings over the profile's, once for each version
+// of them, so a profile made before the level brought them gets them too, and
+// whatever the player changes afterwards stays.
+static void take_starting_settings(
+    const char *const root, const char *const settings_dir, const char *const mod,
+    const char *const own_path)
+{
+    char *const starting_path = xasprintf("%s/games/%s/" STARTING_SETTINGS, root, mod);
+    char *const mark_path = xasprintf("%s/" STARTING_MARK, settings_dir);
+    char *starting = NULL;
+    char *mark = NULL;
+    char *own = NULL;
+    if (read_file(starting_path, &starting, NULL)) {
+        char version[9];
+        version_of(starting, version);
+        read_file(mark_path, &mark, NULL);
+        if (mark != NULL) {
+            mark[strcspn(mark, "\r\n")] = '\0';
+        }
+        if (mark == NULL || strcmp(mark, version) != 0) {
+            read_file(own_path, &own, NULL);
+            char *const laid = lay(own, starting);
+            if (laid == NULL) {
+                log_error("%s: the starting settings or the profile's do not parse; left as they were", mod);
+            } else if (
+                write_file_atomic(own_path, laid, strlen(laid))
+                && write_file_atomic(mark_path, version, strlen(version))) {
+                log_info("%s: laid its starting settings (%s) over the profile's", mod, version);
+            } else {
+                log_error("%s: could not keep its starting settings in %s", mod, settings_dir);
+            }
+            free(laid);
+        }
+    }
+    free(own);
+    free(mark);
+    free(starting);
+    free(mark_path);
+    free(starting_path);
+}
+
+bool Settings_HandOver(
+    const char *const data_dir, const char *const root, const char *const settings_dir,
+    const char *const mod, const int engine)
+{
+    if (engine < 1 || engine > 9) {
+        log_error("%s: no engine to name its settings file after (%d)", mod, engine);
+        return false;
+    }
+    char *const trx_path = xasprintf("%s/cfg/TR%dX.json5", root, engine);
+    char *const own_path = xasprintf("%s/TR%dX.json5", settings_dir, engine);
+    char *const in_play_path = xasprintf("%s/" IN_PLAY, data_dir);
+
+    take_starting_settings(root, settings_dir, mod, own_path);
+
+    // The profile's settings, or none for TRX to start from its defaults:
+    // never those of the game played before.
+    bool ok = file_exists(own_path) ? copy_file(own_path, trx_path)
+                                    : (unlink(trx_path) == 0 || errno == ENOENT);
+    if (ok) {
+        char *const note = xasprintf("%s\n%s\n", trx_path, own_path);
+        ok = write_file_atomic(in_play_path, note, strlen(note));
+        free(note);
+    }
+    if (!ok) {
+        log_error("%s: could not hand its settings over to TRX", mod);
+        unlink(trx_path);
+    }
+    free(in_play_path);
+    free(own_path);
+    free(trx_path);
+    return ok;
+}
+
+void Settings_TakeBack(const char *const data_dir)
+{
+    char *const in_play_path = xasprintf("%s/" IN_PLAY, data_dir);
+    char *note = NULL;
+    if (read_file(in_play_path, &note, NULL)) {
+        char *const trx_path = strtok(note, "\n");
+        char *const own_path = trx_path != NULL ? strtok(NULL, "\n") : NULL;
+        if (own_path != NULL && file_exists(trx_path)) {
+            if (copy_file(trx_path, own_path)) {
+                log_info("kept the settings TRX played with in %s", own_path);
+            } else {
+                log_error("could not keep the settings TRX played with in %s", own_path);
+            }
+        }
+        unlink(in_play_path);
+    }
+    free(note);
+    free(in_play_path);
+}

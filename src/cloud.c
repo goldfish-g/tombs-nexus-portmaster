@@ -391,6 +391,11 @@ char *Cloud_SavesDir(const char *const data_dir, const char *const id, const cha
     return xasprintf("%s/profiles/%s/%s/saves", data_dir, id, mod);
 }
 
+char *Cloud_SettingsDir(const char *const data_dir, const char *const id, const char *const mod)
+{
+    return xasprintf("%s/profiles/%s/%s/cfg", data_dir, id, mod);
+}
+
 // --------------------------------------------------------------- server
 
 typedef struct {

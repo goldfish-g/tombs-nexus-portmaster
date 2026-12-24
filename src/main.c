@@ -15,6 +15,7 @@
 #include "input.h"
 #include "install.h"
 #include "levels.h"
+#include "settings.h"
 #include "stats.h"
 #include "net.h"
 #include "task.h"
@@ -133,6 +134,8 @@ static struct {
     int exit_code;
     char *play_mod;
     char *play_saves;
+    char *play_settings;
+    int play_engine;
     // TRCustoms' id of the level played, or 0.
     int play_level;
 
@@ -527,8 +530,11 @@ static void start_play(const GAME *const game, const char *const profile_id)
     m.io.signed_in = m.account != NULL;
     free(m.play_mod);
     free(m.play_saves);
+    free(m.play_settings);
     m.play_mod = xstrdup(game->mod);
     m.play_saves = Cloud_SavesDir(m.data_dir, id, game->mod);
+    m.play_settings = Cloud_SettingsDir(m.data_dir, id, game->mod);
+    m.play_engine = game->engine;
     m.play_level = 0;
     for (int i = 0; i < m.mine.count; i++) {
         if (strcmp(m.mine.items[i].mod, game->mod) == 0) {
@@ -917,6 +923,8 @@ static void finish_job(void)
         if (m.io.signed_in && !m.io.synced) {
             log_error("Playing without syncing: %s", m.io.sync.message);
         }
+        // Without them the game still plays, from TRX's defaults.
+        Settings_HandOver(m.data_dir, m.root, m.play_settings, m.play_mod, m.play_engine);
         {
             char *const next = xasprintf("%s\n%s\n", m.play_mod, m.play_saves);
             const bool written = write_file_atomic(m.out_path, next, strlen(next));
@@ -2380,6 +2388,8 @@ int main(int argc, char **argv)
         log_error("cannot create %s", m.root);
         return EXIT_FATAL;
     }
+    // Back from a game: its settings go back to its profile.
+    Settings_TakeBack(m.data_dir);
 
     // Syncs the cloud saves and nothing else, for testing over SSH.
     if (sync_only) {

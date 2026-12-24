@@ -15,6 +15,11 @@ stays as it was for anyone who wants just that.
 - **Its own data.** Games, profiles and saves live in `ports/tombsnexus/data/`,
   apart from TRX's own. Each cloud profile keeps its saves in a folder of
   its own, and the launcher points TRX at it.
+- **Settings by profile, as in the web app.** Each profile keeps TRX's
+  settings for its game, which go in TRX's place for the session and come
+  back after. A custom level starts from the settings its builder played it
+  with (how it saves, crystals or anywhere; how it looks), which the converter
+  keeps beside it: they go over the profile's once for each version.
 - **The launcher hands over to TRX.** Picking a game closes the launcher and
   starts TRX; quitting TRX brings the launcher back, which uploads the
   session's saves first. Only one program holds the screen at a time.
