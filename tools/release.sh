@@ -3,13 +3,14 @@
 #   tools/release.sh <trx zip>    build into out/release: the launcher, the TRX
 #                                 port's package beside it, their checksums and
 #                                 the release's text
-#   tools/release.sh publish      publish what is in out/release
+#   tools/release.sh publish "<consoles>"
+#                                 publish what is in out/release, naming the
+#                                 consoles it was tried on
 #
 # <trx zip> is what tools/portmaster/release.sh made in the TRX repository.
 # Publish that release first: the text links to it.
 set -euo pipefail
 
-TRIED_ON="a muOS handheld"
 REPO=goldfish-g/tombs-nexus-portmaster
 
 cd "$(dirname "$0")/.."
@@ -18,10 +19,11 @@ ZIP="tombs-nexus-portmaster-$VERSION.zip"
 OUT=out/release
 
 if [ "${1:-}" = publish ]; then
+    NOTES=$(sed "s|@TRIED_ON@|${2:?name the consoles it was tried on}|" "$OUT/notes.md")
     (cd "$OUT" && sha256sum -c ./*.sha256)
     gh release create "v$VERSION" "$OUT"/*.zip "$OUT"/*.sha256 --repo "$REPO" \
         --target "$(cat "$OUT/commit")" --title "Tombs Nexus $VERSION for PortMaster handhelds" \
-        --notes-file "$OUT/notes.md"
+        --notes "$NOTES"
     exit
 fi
 
@@ -41,7 +43,7 @@ git rev-parse HEAD > "$OUT/commit"
 TRX_TAG=$(basename "$TRX_ZIP" .zip)
 TRX_TAG=${TRX_TAG#trx-}
 {
-    sed "s|@TRIED_ON@|$TRIED_ON|; s|@TRX_TAG@|$TRX_TAG|" release-notes.md
+    sed "s|@TRX_TAG@|$TRX_TAG|" release-notes.md
     # The same instructions as in the README.
     sed -n '/^<!-- instructions -->$/,/^<!-- \/instructions -->$/p' README.md | grep -v '^<!-- /\?instructions -->$'
     printf '\n## Source\n\nBuilt from commit [%s](https://github.com/%s/tree/%s); the TRX package names its own. Each package holds the licenses of what is inside in its `licenses` folder.\n' \
