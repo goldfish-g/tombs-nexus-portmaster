@@ -89,6 +89,16 @@ C with SDL2, cross-compiled for aarch64 in a container, as the TRX port is.
 `tools/build.sh` makes `out/tombsnexus.zip`, and `tools/deploy.sh` puts it on
 a handheld over SSH. `tools/release.sh` makes the package of a release.
 
+## The tutorial page
+
+`docs/` is https://portmaster.tombs.nexus: plain files that Caddy serves on the
+server of tombs.nexus. After a change is on `main`, this puts it there. Nothing
+has to be restarted:
+
+```sh
+git fetch origin && git archive origin/main docs | ssh <server> "sudo docker exec -i trx-caddy-1 sh -c 'cd /data && rm -rf portmaster.new && mkdir portmaster.new && tar -x -C portmaster.new --strip-components=1 && test -s portmaster.new/index.html && rm -rf portmaster && mv portmaster.new portmaster'"
+```
+
 ## License
 
 Free software under the GNU General Public License, version 3: see
