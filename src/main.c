@@ -61,6 +61,7 @@ typedef enum {
     SCREEN_KEYBOARD,
     SCREEN_CONVERT,
     SCREEN_DELETE_PROFILE,
+    SCREEN_UNINSTALL,
     SCREEN_NO_TRX,
 } SCREEN;
 
@@ -75,6 +76,7 @@ typedef enum {
     JOB_DETAILS,
     JOB_PICTURE,
     JOB_PACKAGE,
+    JOB_UNINSTALL,
 } JOB;
 
 typedef enum {
@@ -143,6 +145,11 @@ static struct {
     int profile_selected;
     GAME profiles_game;
     SCREEN profiles_back;
+
+    // A game being taken off the card.
+    GAME uninstall_game;
+    int64_t uninstall_size;
+    SCREEN uninstall_back;
 
     TAB tab;
     MY_LEVELS mine;
@@ -355,11 +362,13 @@ static int job_download(void *const unused)
         SDL_AtomicSet(&m.unpacking, 1);
         Task_SetProgress(0, 1000);
         INSTALL_ERROR error = { { 0 } };
-        m.io.ok = Install_Archive(zip_path, m.root, on_unpack_progress, &error)
+        char *dirs = NULL;
+        m.io.ok = Install_Archive(zip_path, m.root, on_unpack_progress, &dirs, &error)
             && (m.io.package.mod[0] == '\0'
                 || Levels_SaveInstalled(m.data_dir, &m.io.package, game->name, m.io.level_id,
                                         m.io.level_summary))
-            && Install_MarkInstalled(m.data_dir, game->id);
+            && Install_MarkInstalled(m.data_dir, game->id, dirs);
+        free(dirs);
         if (m.io.ok) {
             unlink(zip_path);
             // A custom level added here is listed in the cloud, for other devices.
@@ -386,6 +395,13 @@ static int job_prepare(void *const unused)
     m.io.ok = Install_MirrorTrx(m.trx_dir, m.root, &error);
     snprintf(m.io.message, sizeof(m.io.message), "%s", error.message);
     Stats_Flush();
+    return 0;
+}
+
+static int job_uninstall(void *const unused)
+{
+    (void)unused;
+    m.io.ok = Install_Uninstall(m.data_dir, m.io.game.id, m.io.game.mod);
     return 0;
 }
 
@@ -553,6 +569,16 @@ static void free_game(GAME *const game)
     free(game->name);
     free(game->url);
     memset(game, 0, sizeof(*game));
+}
+
+// Asks before a game's files are taken off the card.
+static void open_uninstall(const GAME *const game)
+{
+    free_game(&m.uninstall_game);
+    m.uninstall_game = copy_game(game);
+    m.uninstall_size = Install_UninstallSize(m.data_dir, game->id, game->mod);
+    m.uninstall_back = m.screen;
+    m.screen = SCREEN_UNINSTALL;
 }
 
 static void open_profiles(const GAME *const game)
@@ -942,6 +968,21 @@ static void finish_job(void)
         m.quit = true;
         break;
 
+    case JOB_UNINSTALL:
+        m.screen = m.uninstall_back;
+        if (m.io.ok) {
+            set_status(false, "Uninstalled %s. Your saves are kept.", m.io.game.name);
+        } else {
+            set_status(true, "Some files of %s could not be removed from the card.", m.io.game.name);
+        }
+        load_mine();
+        if (m.account != NULL) {
+            // The cloud's levels again: one added here since is among them.
+            start_refresh();
+            return;
+        }
+        break;
+
     case JOB_NONE:
         break;
     }
@@ -1006,6 +1047,11 @@ static void games_action(const ACTION action)
             start_refresh();
         }
         break;
+    case ACTION_START:
+        if (game != NULL && Install_IsInstalled(m.data_dir, game->id) && !Task_IsRunning()) {
+            open_uninstall(game);
+        }
+        break;
     case ACTION_BACK:
     case ACTION_QUIT:
         m.exit_code = EXIT_QUIT;
@@ -1055,6 +1101,13 @@ static void mine_action(const ACTION action)
     case ACTION_ACCOUNT:
         if (level != NULL && level->summary.name != NULL && !Task_IsRunning()) {
             open_level(&level->summary, level->mod, SCREEN_HOME);
+        }
+        break;
+    case ACTION_START:
+        if (level != NULL && level->installed && !Task_IsRunning()) {
+            GAME game = Levels_AsGame(level);
+            open_uninstall(&game);
+            free_game(&game);
         }
         break;
     case ACTION_BACK:
@@ -1181,6 +1234,15 @@ static void level_action(const ACTION action)
         if (mine != NULL && mine->installed && !Task_IsRunning()) {
             GAME game = Levels_AsGame(mine);
             open_profiles(&game);
+            free_game(&game);
+        }
+        break;
+    }
+    case ACTION_START: {
+        const MY_LEVEL *const mine = mine_for(m.level.id);
+        if (mine != NULL && mine->installed && !Task_IsRunning()) {
+            GAME game = Levels_AsGame(mine);
+            open_uninstall(&game);
             free_game(&game);
         }
         break;
@@ -1414,6 +1476,24 @@ static void delete_profile_action(const ACTION action)
     m.screen = SCREEN_PROFILES;
 }
 
+static void uninstall_action(const ACTION action)
+{
+    if (m.job == JOB_UNINSTALL) {
+        return; // It finishes what it began.
+    }
+    if (action == ACTION_BACK) {
+        m.screen = m.uninstall_back;
+    } else if (action == ACTION_CONFIRM) {
+        if (Task_IsRunning()) {
+            set_status(false, "One moment: the launcher is busy.");
+            return;
+        }
+        clear_io();
+        m.io.game = copy_game(&m.uninstall_game);
+        start_job(JOB_UNINSTALL, job_uninstall);
+    }
+}
+
 static void handle_action(const ACTION action)
 {
     if (action == ACTION_NONE) {
@@ -1434,6 +1514,9 @@ static void handle_action(const ACTION action)
         break;
     case SCREEN_DELETE_PROFILE:
         delete_profile_action(action);
+        break;
+    case SCREEN_UNINSTALL:
+        uninstall_action(action);
         break;
     case SCREEN_LEVEL:
         level_action(action);
@@ -1640,9 +1723,9 @@ static void draw_games(void)
     }
     const bool installed = game != NULL && Install_IsInstalled(m.data_dir, game->id);
     if (installed) {
-        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_ACCOUNT, ACTION_BACK };
-        const char *const texts[] = { confirm, "Profiles", m.account ? "Sign out" : "Sign in", "Quit" };
-        draw_prompts(actions, texts, 4);
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_START, ACTION_ACCOUNT, ACTION_BACK };
+        const char *const texts[] = { confirm, "Profiles", "Uninstall", m.account ? "Sign out" : "Sign in", "Quit" };
+        draw_prompts(actions, texts, 5);
     } else {
         const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK };
         const char *const texts[] = { confirm, m.account ? "Sign out" : "Sign in", "Quit" };
@@ -1855,13 +1938,13 @@ static void draw_home(void)
             const char *const texts[] = { "Games" };
             draw_prompts(actions, texts, 1);
         } else if (level->installed && level->summary.name) {
-            const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_ACCOUNT, ACTION_BACK };
-            const char *const texts[] = { "Play", "Profiles", "About", "Games" };
-            draw_prompts(actions, texts, 4);
+            const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_START, ACTION_ACCOUNT, ACTION_BACK };
+            const char *const texts[] = { "Play", "Profiles", "Uninstall", "About", "Games" };
+            draw_prompts(actions, texts, 5);
         } else if (level->installed) {
-            const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_BACK };
-            const char *const texts[] = { "Play", "Profiles", "Games" };
-            draw_prompts(actions, texts, 3);
+            const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_START, ACTION_BACK };
+            const char *const texts[] = { "Play", "Profiles", "Uninstall", "Games" };
+            draw_prompts(actions, texts, 4);
         } else {
             const ACTION actions[] = { ACTION_CONFIRM, ACTION_ACCOUNT, ACTION_BACK };
             const char *const texts[] = { "Download", "About", "Games" };
@@ -1951,9 +2034,9 @@ static void draw_level(void)
     const MY_LEVEL *const mine = mine_for(m.level.id);
     const bool installed = mine != NULL && mine->installed;
     if (installed) {
-        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_BACK };
-        const char *const texts[] = { "Play", "Profiles", "Back" };
-        draw_prompts(actions, texts, 3);
+        const ACTION actions[] = { ACTION_CONFIRM, ACTION_OTHER, ACTION_START, ACTION_BACK };
+        const char *const texts[] = { "Play", "Profiles", "Uninstall", "Back" };
+        draw_prompts(actions, texts, 4);
     } else if (m.level.unplayable) {
         const ACTION actions[] = { ACTION_BACK };
         const char *const texts[] = { "Back" };
@@ -2146,6 +2229,35 @@ static void draw_delete_profile(void)
     draw_prompts(actions, texts, 2);
 }
 
+static void draw_uninstall(void)
+{
+    draw_header();
+    const bool running = m.job == JOB_UNINSTALL;
+    const int margin = Gfx_Px(20);
+    const int width = Gfx_Width() - 2 * margin;
+    int y = Gfx_Px(110);
+    Gfx_Text(margin, y, Gfx_Px(21), COLOR_DIM, ALIGN_LEFT, running ? "Uninstalling" : "Uninstall from this device?");
+    y += Gfx_Px(34);
+    y += Gfx_TextWrapped(margin, y, width, Gfx_Px(28), COLOR_TEXT,
+                         m.uninstall_game.name ? m.uninstall_game.name : "");
+    y += Gfx_Px(22);
+    if (running) {
+        draw_sweep(margin, y, width);
+        return;
+    }
+    char size[32];
+    format_size(size, sizeof(size), m.uninstall_size);
+    char *const text = xasprintf("This frees %s. Your profiles and saves are kept, and you can download it "
+                                 "again at any time.", size);
+    Gfx_TextWrapped(margin, y, width, Gfx_Px(20), COLOR_TEXT, text);
+    free(text);
+    draw_status();
+
+    const ACTION actions[] = { ACTION_CONFIRM, ACTION_BACK };
+    const char *const texts[] = { "Uninstall", "Cancel" };
+    draw_prompts(actions, texts, 2);
+}
+
 static void draw_pair(void)
 {
     draw_header();
@@ -2278,6 +2390,9 @@ static void draw(void)
         break;
     case SCREEN_DELETE_PROFILE:
         draw_delete_profile();
+        break;
+    case SCREEN_UNINSTALL:
+        draw_uninstall();
         break;
     case SCREEN_LEVEL:
         draw_level();
@@ -2471,6 +2586,7 @@ int main(int argc, char **argv)
     clear_io();
     Cloud_FreeProfiles(&m.profiles);
     free(m.rename_id);
+    free_game(&m.uninstall_game);
     Api_FreeCatalog(&m.catalog);
     Gfx_FreeImage(m_LogoMark);
     Gfx_FreeImage(m_LogoWord);

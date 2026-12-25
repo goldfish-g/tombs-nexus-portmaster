@@ -23,6 +23,9 @@ stays as it was for anyone who wants just that.
 - **The launcher hands over to TRX.** Picking a game closes the launcher and
   starts TRX; quitting TRX brings the launcher back, which uploads the
   session's saves first. Only one program holds the screen at a time.
+- **Uninstalling keeps your saves.** Start takes a game's files off the card;
+  its profiles stay, with their saves and settings, and the game can be
+  downloaded again at any time.
 - **Pairing, not passwords.** The console shows a code; signing in with Steam
   on a phone pairs it with the account.
 
