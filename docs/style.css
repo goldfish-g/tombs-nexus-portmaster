@@ -1,0 +1,140 @@
+/* tombs.nexus' colours: the night, the stone's cream, the plumb bob's orange. */
+@font-face {
+  font-family: Alegreya;
+  src: url(fonts/alegreya.woff2) format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  --night: #14110f;
+  --panel: #211d19;
+  --line: #3a332b;
+  --gold: #f0a33c;
+  --gold-dark: #7a5322;
+  --cream: #e8dcc6;
+  --dim: #b3a68f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 1rem; -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  background: radial-gradient(60rem 30rem at 50% -8rem, #2c2218, transparent) no-repeat, var(--night);
+  color: var(--cream);
+  font: 400 1.1875rem/1.45 Alegreya, 'Book Antiqua', Palatino, Georgia, serif;
+}
+
+header, main, footer { max-width: 44rem; margin-inline: auto; }
+
+.logo { display: inline-block; }
+.logo img { display: block; }
+
+a { color: var(--gold); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { color: #ffc46e; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+
+h1 { margin: 1.75rem 0 1.25rem; font-size: clamp(2rem, 8vw, 2.75rem); line-height: 1.1; font-weight: 500; text-wrap: balance; }
+h2 { margin: 0 0 0.75rem; font-size: 1.75rem; line-height: 1.15; font-weight: 500; color: var(--gold); }
+h3 { margin: 1.5rem 0 0.5rem; font-size: 1.0625rem; font-weight: 700; color: var(--dim); }
+p { margin: 0; }
+b, strong { font-weight: 700; }
+
+code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: #0b0908;
+  font: 0.8em/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: #f5ead6;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; }
+.ways a {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--gold-dark);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--cream);
+  text-decoration: none;
+}
+.ways a:hover { border-color: var(--gold); }
+.ways strong { font-size: 1.3125rem; font-weight: 500; color: var(--gold); }
+.ways span { color: var(--dim); }
+
+section { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+
+.needs { margin: 0; padding-left: 1.15rem; }
+.needs li { margin: 0.25rem 0; }
+.needs li::marker { color: var(--gold); }
+
+.downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; }
+.button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 8px;
+  background: var(--gold);
+  color: #1d1408;
+  text-decoration: none;
+}
+.button:hover { background: #ffb858; color: #1d1408; }
+.button b { font-size: 1.25rem; }
+.button small { font-size: 0.9375rem; }
+
+ol { list-style: none; margin: 1.75rem 0 0; padding: 0; counter-reset: step; }
+ol > li { position: relative; padding: 0 0 1.35rem 3rem; counter-increment: step; }
+ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -0.15rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font-weight: 700;
+  font-feature-settings: 'lnum';
+}
+ol > li:not(:last-child)::after { content: ''; position: absolute; left: 1rem; top: 2.1rem; bottom: 0.4rem; width: 1px; background: var(--line); }
+ol img { display: block; width: 100%; max-width: 30rem; height: auto; margin-top: 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
+
+.folders { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 0.9rem; margin: 0.6rem 0 0; }
+.folders dt { color: var(--dim); }
+.folders dd { margin: 0; }
+
+details { margin-top: 0.6rem; }
+summary { color: var(--gold); cursor: pointer; padding: 0.35rem 0; }
+details p { margin-top: 0.75rem; }
+.games { margin: 0.4rem 0 0; }
+.games dt { margin-top: 0.7rem; font-weight: 700; }
+.games dd { margin: 0; }
+.games dt code { font-weight: 400; }
+
+#after h2:not(:first-child) { margin-top: 2rem; }
+
+.problems { margin: 0; }
+.problems dt { margin-top: 1rem; font-weight: 700; }
+.problems dd { margin: 0.1rem 0 0; }
+
+footer { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--dim); font-size: 1rem; }
+footer p + p { margin-top: 0.5rem; }
+footer p:first-child a { display: inline-block; margin: 0 1.1rem 0.25rem 0; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.whole { white-space: nowrap; }
