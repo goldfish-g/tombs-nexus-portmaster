@@ -923,8 +923,11 @@ static void finish_job(void)
         if (m.io.signed_in && !m.io.synced) {
             log_error("Playing without syncing: %s", m.io.sync.message);
         }
-        // Without them the game still plays, from TRX's defaults.
-        Settings_HandOver(m.data_dir, m.root, m.play_settings, m.play_mod, m.play_engine);
+        // Settings can be how a level is meant to play, so not without them.
+        if (!Settings_HandOver(m.data_dir, m.root, m.play_settings, m.play_mod, m.play_engine)) {
+            set_status(true, "Could not write the game's settings; is the card full?");
+            break;
+        }
         {
             char *const next = xasprintf("%s\n%s\n", m.play_mod, m.play_saves);
             const bool written = write_file_atomic(m.out_path, next, strlen(next));

@@ -9,14 +9,16 @@
 //
 // TRX keeps one settings file for each engine, cfg/TR<n>X.json5, which every
 // game of that engine would share. So the profile's copy goes in its place
-// before TRX starts, and comes back after TRX quits.
+// before TRX starts, and comes back after TRX quits. A profile without settings
+// starts from those the player had when all games shared them.
 
 #include <stdbool.h>
 
 // Puts the settings of a profile, kept in settings_dir, in TRX's place under
 // root (data/trx) for playing mod on engine, with the game's starting
 // settings laid over them where this profile has not had them yet. Notes in
-// data_dir where they go back to once the game is over.
+// data_dir where they go back to once the game is over. False when the card
+// refuses: the game would play with settings that are not its own.
 bool Settings_HandOver(
     const char *data_dir, const char *root, const char *settings_dir, const char *mod, int engine);
 
