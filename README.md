@@ -17,7 +17,8 @@ too.
 
 - A handheld with [PortMaster](https://portmaster.games), a 64-bit ARM
   processor and OpenGL ES 3.0. Its system must have glibc 2.28 or newer, as
-  current versions of muOS, ArkOS, ROCKNIX and Knulli do.
+  current versions of muOS, ArkOS, ROCKNIX and Knulli do. Tried on the
+  Anbernic RG34SP with muOS.
 - Wi-Fi on the handheld, and a phone to sign in with.
 - A Steam account that owns the games. Unfinished Business and The Golden
   Mask are free for everyone.
@@ -29,24 +30,17 @@ too.
    from the [Tombs Nexus release](https://github.com/goldfish-g/tombs-nexus-portmaster/releases),
    and `trx-portmaster-….zip`, the port that plays the games, from the
    [TRX release](https://github.com/goldfish-g/TRX/releases).
-2. Copy both to the handheld's card, into the folder PortMaster installs from:
-   - muOS: `MUOS/PortMaster/autoinstall` on the first card, the one with muOS
-     on it, also when a second card is in.
-   - Other systems: `ports/autoinstall`, next to your other ports.
+2. Copy both zips, still zipped, into this folder on the handheld's card. Make it
+   if it is not there.
+   - muOS: `MUOS/PortMaster/autoinstall` on the first card, even with two.
+   - Others: `ports/autoinstall`.
 
-   Make the `autoinstall` folder if it is not there.
-3. Open PortMaster on the handheld, on muOS under **Applications**. It
-   installs both and tells you so. Quit PortMaster.
-4. Start **Tombs Nexus** from the ports, on muOS under **Explore Content**,
-   **Ports**.
-
-## Sign in and play
-
-1. Choose **Sign in**. The handheld shows a code to scan.
-2. Scan it with your phone's camera app, not with the Steam app, and sign in
-   with Steam there. The handheld goes on by itself.
-3. Pick a game and choose **Download**, then **Play**. Quitting the game
-   brings you back to Tombs Nexus, which uploads your saves.
+3. Open **PortMaster**, on muOS under Applications. It installs both. Then quit
+   it.
+4. Start **Tombs Nexus** from your ports, on muOS under Explore Content.
+5. Choose **Sign in**, and scan the code with your phone's camera.
+6. Pick a game, then **Download**, then **Play**. Quitting the game brings you
+   back to Tombs Nexus, which uploads your saves.
 
 ## Update
 
@@ -59,6 +53,14 @@ In PortMaster, open **Manage Ports**, pick Tombs Nexus and choose
 Saves of a signed-in profile stay in the cloud: open Tombs Nexus online once
 before, so that the last ones are uploaded. TRX is a port of its own, and is
 removed the same way.
+
+## If something goes wrong
+
+- **PortMaster installs nothing.** The zip was unpacked, or it is not in the
+  folder of step 2.
+- **The code does nothing.** Scan it with the camera app. The Steam app cannot
+  read it.
+- **It says that TRX is not installed.** It needs both zips.
 <!-- /instructions -->
 
 ## How it works

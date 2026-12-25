@@ -17,5 +17,5 @@ It needs the TRX port too, which has
   same place with the same items. One thing is lost when a save of The Last
   Revelation goes from the handheld to the browser: what you did in levels you
   left and can go back to.
-- Tried on: @TRIED_ON@
+- Tried on: @TRIED_ON@.
 
