@@ -1,65 +1,74 @@
 #!/bin/bash
-# Makes the packages of a release, and publishes them on GitHub.
-#   tools/release.sh <trx zip>    build into out/release: the launcher, the TRX
-#                                 port's package beside it, their checksums and
-#                                 the release's text
+# Makes the package of a release, and publishes it on GitHub.
+#   tools/release.sh              build into out/release: the package, its
+#                                 checksum and the release's text
 #   tools/release.sh notes        write the release's text anew
-#   tools/release.sh publish "<consoles>"
-#                                 publish what is in out/release, naming the
-#                                 consoles it was tried on
+#   tools/release.sh publish      publish it as a pre-release, which says that
+#                                 no console has tried it yet
+#   tools/release.sh tried "<consoles>"
+#                                 make it a full release, naming the consoles
+#                                 it was tried on
 #
-# <trx zip> is what tools/portmaster/release.sh made in the TRX repository.
-# Publish that release first: the text links to it.
+# The TRX port has releases of its own, made by tools/portmaster/release.sh in
+# the TRX repository. The text links to TRX_TAG there, so publish that first.
 set -euo pipefail
 
 REPO=goldfish-g/tombs-nexus-portmaster
+# Counts the packages made of one version.
+REVISION=r2
+TRX_TAG=portmaster-1.13-r1
 
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
-ZIP="tombs-nexus-portmaster-$VERSION.zip"
+TAG="v$VERSION"
+ZIP="tombs-nexus-portmaster-$VERSION-$REVISION.zip"
 OUT=out/release
 
 # The release's text: the notes, and the README's instructions as they are now,
 # so that a change of words does not need a new package.
 write_notes() {
-    local commit trx_tag
+    local commit
     commit=$(cat "$OUT/commit")
-    # trx-portmaster-1.13-r1.zip is release portmaster-1.13-r1 over there.
-    trx_tag=$(basename "$OUT"/trx-portmaster-*.zip .zip)
     {
-        sed "s|@TRX_TAG@|${trx_tag#trx-}|" release-notes.md
+        sed -e "s|@TRX_TAG@|$TRX_TAG|" -e "s|@TRIED_ON@|$1|" release-notes.md
         sed -n '/^<!-- instructions -->$/,/^<!-- \/instructions -->$/p' README.md | grep -v '^<!-- /\?instructions -->$'
-        printf '\n## Source\n\nBuilt from commit [%s](https://github.com/%s/tree/%s); the TRX package names its own. Each package holds the licenses of what is inside in its `licenses` folder.\n' \
+        printf '\n## Source\n\nBuilt from commit [%s](https://github.com/%s/tree/%s). The package holds the licenses of what is inside in `tombsnexus/licenses`.\n' \
             "${commit:0:9}" "$REPO" "$commit"
     } > "$OUT/notes.md"
 }
 
-if [ "${1:-}" = notes ]; then
-    write_notes
-    exit
-fi
+UNTRIED="not yet on a real console."
 
-if [ "${1:-}" = publish ]; then
-    write_notes
-    NOTES=$(sed "s|@TRIED_ON@|${2:?name the consoles it was tried on}|" "$OUT/notes.md")
-    (cd "$OUT" && sha256sum -c ./*.sha256)
-    gh release create "v$VERSION" "$OUT"/*.zip "$OUT"/*.sha256 --repo "$REPO" \
-        --target "$(cat "$OUT/commit")" --title "Tombs Nexus $VERSION for PortMaster handhelds" \
-        --notes "$NOTES"
-    exit
-fi
-
-TRX_ZIP=${1:?usage: release.sh <trx zip> | notes | publish <consoles>}
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    echo "Commit your changes first: the package names its source." >&2
-    exit 1
-fi
-tools/build.sh
-mkdir -p "$OUT"
-rm -f "$OUT"/*
-cp out/tombsnexus.zip "$OUT/$ZIP"
-cp "$TRX_ZIP" "$OUT/"
-(cd "$OUT" && for zip in *.zip; do sha256sum "$zip" > "$zip.sha256"; done)
-git rev-parse HEAD > "$OUT/commit"
-write_notes
-ls -l "$OUT"
+case "${1:-build}" in
+    build)
+        if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            echo "Commit your changes first: the package names its source." >&2
+            exit 1
+        fi
+        tools/build.sh
+        mkdir -p "$OUT"
+        cp out/tombsnexus.zip "$OUT/$ZIP"
+        (cd "$OUT" && sha256sum "$ZIP" > "$ZIP.sha256")
+        git rev-parse HEAD > "$OUT/commit"
+        write_notes "$UNTRIED"
+        ls -l "$OUT"
+        ;;
+    notes)
+        write_notes "$UNTRIED"
+        ;;
+    publish)
+        write_notes "$UNTRIED"
+        (cd "$OUT" && sha256sum -c "$ZIP.sha256")
+        gh release create "$TAG" "$OUT/$ZIP" "$OUT/$ZIP.sha256" --repo "$REPO" --prerelease \
+            --target "$(cat "$OUT/commit")" --title "Tombs Nexus $VERSION for PortMaster handhelds" \
+            --notes-file "$OUT/notes.md"
+        ;;
+    tried)
+        write_notes "${2:?name the consoles it was tried on}"
+        gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest --notes-file "$OUT/notes.md"
+        ;;
+    *)
+        echo "Unknown action: $1" >&2
+        exit 1
+        ;;
+esac

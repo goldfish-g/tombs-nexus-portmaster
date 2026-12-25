@@ -8,9 +8,9 @@ every other device you play on.
 
 The games are played by the
 [TRX port](https://github.com/goldfish-g/TRX/tree/feature/portmaster/tools/portmaster),
-version 1.13-r1 or newer. It is a port of its own that has to be installed too.
-Both come with every
-[release](https://github.com/goldfish-g/tombs-nexus-portmaster/releases).
+version 1.13-r1 or newer. It is a port of its own, with its own
+[releases](https://github.com/goldfish-g/TRX/releases), and has to be installed
+too.
 
 <!-- instructions -->
 ## What you need
@@ -25,15 +25,20 @@ Both come with every
 
 ## Install
 
-1. Download both zips from the release: `tombs-nexus-portmaster-….zip`, and
-   `trx-portmaster-….zip`, the port that plays the games. Leave them zipped.
-2. Copy both into the `ports/autoinstall` folder on the handheld's card.
-   PortMaster makes that folder when it starts; an older PortMaster looks in
-   the `autoinstall` folder inside its own folder instead, on muOS
-   `MUOS/PortMaster/autoinstall`.
-3. Open PortMaster on the handheld. It installs both and tells you so. Quit
-   PortMaster.
-4. Start **Tombs Nexus** from the Ports list.
+1. Download two zips and leave them zipped: `tombs-nexus-portmaster-….zip`
+   from the [Tombs Nexus release](https://github.com/goldfish-g/tombs-nexus-portmaster/releases),
+   and `trx-portmaster-….zip`, the port that plays the games, from the
+   [TRX release](https://github.com/goldfish-g/TRX/releases).
+2. Copy both to the handheld's card, into the folder PortMaster installs from:
+   - muOS: `MUOS/PortMaster/autoinstall` on the first card, the one with muOS
+     on it, also when a second card is in.
+   - Other systems: `ports/autoinstall`, next to your other ports.
+
+   Make the `autoinstall` folder if it is not there.
+3. Open PortMaster on the handheld, on muOS under **Applications**. It
+   installs both and tells you so. Quit PortMaster.
+4. Start **Tombs Nexus** from the ports, on muOS under **Explore Content**,
+   **Ports**.
 
 ## Sign in and play
 
@@ -80,7 +85,7 @@ removed the same way.
 
 C with SDL2, cross-compiled for aarch64 in a container, as the TRX port is.
 `tools/build.sh` makes `out/tombsnexus.zip`, and `tools/deploy.sh` puts it on
-a handheld over SSH. `tools/release.sh` makes the packages of a release.
+a handheld over SSH. `tools/release.sh` makes the package of a release.
 
 ## License
 
