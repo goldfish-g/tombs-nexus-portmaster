@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #define SESSION_COOKIE "trxsuite_session"
-#define USER_AGENT "TombsNexus-PortMaster/0.1"
+#define USER_AGENT "TombsNexus-PortMaster/" NEXUS_VERSION
 
 static char *m_CaFile = NULL;
 static char *m_Session = NULL;

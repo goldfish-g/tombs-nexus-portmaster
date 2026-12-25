@@ -2366,7 +2366,7 @@ static void draw_no_trx(void)
     Gfx_TextWrapped(
         margin, Gfx_Px(90), Gfx_Width() - 2 * margin, Gfx_Px(22), COLOR_TEXT,
         "Tombs Nexus plays your games with the TRX port, which is not "
-        "installed. Install TRX from PortMaster, then open Tombs Nexus again.");
+        "installed. Get it at github.com/goldfish-g/TRX/releases, then open this again.");
     const ACTION actions[] = { ACTION_BACK };
     const char *const texts[] = { "Quit" };
     draw_prompts(actions, texts, 1);

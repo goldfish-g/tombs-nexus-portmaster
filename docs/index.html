@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tomb Raider on PortMaster handhelds: Tombs Nexus and TRX</title>
+<meta name="description" content="How to set up Tombs Nexus, or TRX on its own, on a handheld with PortMaster.">
+<meta name="theme-color" content="#14110f">
+<meta property="og:title" content="Tomb Raider on PortMaster handhelds">
+<meta property="og:description" content="How to set up Tombs Nexus, or TRX on its own.">
+<meta property="og:image" content="https://tombs.nexus/og-image.png">
+<meta property="og:url" content="https://portmaster.tombs.nexus/">
+<link rel="canonical" href="https://portmaster.tombs.nexus/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/alegreya.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- The steps here, in the README and in the release texts say the same: change them together. -->
+<header>
+  <a class="logo" href="https://tombs.nexus"><img src="logo.svg" width="190" height="48" alt="tombs.nexus"></a>
+</header>
+
+<main>
+  <h1>Tomb Raider on your handheld</h1>
+
+  <nav class="ways" aria-label="Two ways to play">
+    <a href="#tombs-nexus"><strong>Tombs Nexus</strong><span>Sign in, download, play</span></a>
+    <a href="#trx"><strong>TRX on its own</strong><span>With your own game files</span></a>
+  </nav>
+
+  <section id="tombs-nexus">
+    <h2>Tombs Nexus</h2>
+
+    <h3>You need</h3>
+    <ul class="needs">
+      <li>A 64-bit handheld with <a href="https://portmaster.games">PortMaster</a>, on <span class="whole">Wi-Fi</span>. Tried on the Anbernic RG34SP with muOS</li>
+      <li>A phone to sign in with</li>
+      <li>A Steam account that owns the games. Unfinished Business and The Golden Mask are free</li>
+    </ul>
+
+    <h3>Download both</h3>
+    <p class="downloads">
+      <a class="button" data-repo="goldfish-g/tombs-nexus-portmaster" data-file="tombs-nexus-portmaster-" href="https://github.com/goldfish-g/tombs-nexus-portmaster/releases"><b>Tombs Nexus</b></a>
+      <a class="button" data-repo="goldfish-g/TRX" data-file="trx-portmaster-" href="https://github.com/goldfish-g/TRX/releases"><b>TRX</b></a>
+    </p>
+
+    <ol>
+      <li>
+        <p>Copy both zips, still zipped, into this folder on the card. Make it if it is not there.</p>
+        <dl class="folders">
+          <dt>muOS</dt><dd><code>MUOS/<wbr>PortMaster/<wbr>autoinstall</code> on the first card, even with two</dd>
+          <dt>Others</dt><dd><code>ports/<wbr>autoinstall</code></dd>
+        </dl>
+      </li>
+      <li><p>Open <b>PortMaster</b>, on muOS under Applications. It installs both. Then quit it.</p></li>
+      <li><p>Start <b>Tombs Nexus</b> from your ports, on muOS under Explore Content.</p></li>
+      <li>
+        <p>Choose <b>Sign in</b>, and scan the code with your phone’s camera.</p>
+        <img src="pictures/sign-in.png" width="720" height="480" loading="lazy" alt="Tombs Nexus on the handheld, showing a code to scan">
+      </li>
+      <li>
+        <p>Pick a game, then <b>Download</b>, then <b>Play</b>.</p>
+        <img src="pictures/games.png" width="720" height="480" loading="lazy" alt="The list of games in Tombs Nexus, with The Golden Mask picked">
+      </li>
+    </ol>
+  </section>
+
+  <section id="trx">
+    <h2>TRX on its own</h2>
+
+    <h3>You need</h3>
+    <ul class="needs">
+      <li>A 64-bit handheld with <a href="https://portmaster.games">PortMaster</a>. Tried on the Anbernic RG34SP with muOS</li>
+      <li>Your own copies of the games</li>
+    </ul>
+
+    <h3>Download</h3>
+    <p class="downloads">
+      <a class="button" data-repo="goldfish-g/TRX" data-file="trx-portmaster-" href="https://github.com/goldfish-g/TRX/releases"><b>TRX</b></a>
+    </p>
+
+    <ol>
+      <li>
+        <p>Copy the zip, still zipped, into this folder on the card. Make it if it is not there.</p>
+        <dl class="folders">
+          <dt>muOS</dt><dd><code>MUOS/<wbr>PortMaster/<wbr>autoinstall</code> on the first card, even with two</dd>
+          <dt>Others</dt><dd><code>ports/<wbr>autoinstall</code></dd>
+        </dl>
+      </li>
+      <li><p>Open <b>PortMaster</b>, on muOS under Applications. It installs TRX. Then quit it.</p></li>
+      <li>
+        <p>Copy your games into <code>ports/<wbr>trx/<wbr>games</code>. With two cards on muOS, that is on the second.</p>
+        <details>
+          <summary>Which files go where</summary>
+          <dl class="games">
+            <dt>Tomb Raider <code>tr1</code></dt><dd><code>levels</code> with the <code>.phd</code> files, <code>fmv</code>, <code>music</code></dd>
+            <dt>Unfinished Business <code>tr1-ub</code></dt><dd><code>levels</code> with its <code>.phd</code> files. Needs Tomb Raider too</dd>
+            <dt>Tomb Raider II <code>tr2</code></dt><dd><code>levels</code> with the <code>.tr2</code> files, <code>main.sfx</code>, <code>fmv</code>, <code>music</code></dd>
+            <dt>The Golden Mask <code>tr2-gm</code></dt><dd><code>levels</code> with its <code>.tr2</code> files, <code>main.sfx</code></dd>
+            <dt>Tomb Raider III <code>tr3</code></dt><dd><code>levels</code> and <code>cuts</code> with the <code>.tr2</code> files, <code>main.sfx</code>, <code>audio</code> with <code>cdaudio.wad</code>, <code>fmv</code></dd>
+            <dt>The Lost Artifact <code>tr3-la</code></dt><dd><code>levels</code> with its <code>.tr2</code> files, <code>main.sfx</code></dd>
+            <dt>The Last Revelation <code>tr4</code></dt><dd><code>levels</code> with the files of the game’s <code>data</code> folder, <code>audio</code>, <code>fmv</code></dd>
+          </dl>
+          <p><a href="https://github.com/LostArtefacts/TRX/blob/trx-1.13/docs/trx/INSTALLING.md#manually-copying-original-game-files">Every edition, file by file</a></p>
+        </details>
+      </li>
+      <li><p>Start <b>TRX</b> from your ports, on muOS under Explore Content.</p></li>
+    </ol>
+  </section>
+
+  <section id="after">
+    <h2>Update</h2>
+    <p>Install the newer zip the same way. Games, saves and settings stay.</p>
+
+    <h2>Remove</h2>
+    <p>In PortMaster, open <b>Manage Ports</b>, pick it and choose <b>Uninstall</b>. Its games and saves on the card go too. Saves in your Tombs Nexus cloud stay.</p>
+  </section>
+
+  <section id="problems">
+    <h2>If something goes wrong</h2>
+    <dl class="problems">
+      <dt>PortMaster installs nothing</dt>
+      <dd>The zip was unpacked, or it is not in the folder of step 1.</dd>
+      <dt>The code does nothing</dt>
+      <dd>Scan it with the camera app. The Steam app cannot read it.</dd>
+      <dt>TRX closes at once</dt>
+      <dd>It found no games. Check that the levels are in <code>ports/<wbr>trx/<wbr>games/<wbr>tr1/<wbr>levels</code> and the like.</dd>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://tombs.nexus">tombs.nexus</a> <a href="https://github.com/goldfish-g/tombs-nexus-portmaster">Tombs Nexus source</a> <a href="https://github.com/goldfish-g/TRX/tree/feature/portmaster/tools/portmaster">TRX port source</a></p>
+  <p>The <a href="https://github.com/LostArtefacts/TRX">TRX</a> engine is made by the TRX team. This port of it is not theirs.</p>
+</footer>
+
+<script>
+// Each button leads to the newest package of its repository. GitHub's own
+// "latest" link passes over pre-releases; here one counts until there is a
+// full release. Without an answer the button opens the list of releases.
+(() => {
+  const asked = new Map();
+  const releases = (repo) => {
+    if (!asked.has(repo)) asked.set(repo, fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`).then((r) => (r.ok ? r.json() : [])));
+    return asked.get(repo);
+  };
+  for (const button of document.querySelectorAll('.button')) {
+    const { repo, file } = button.dataset;
+    releases(repo).then((all) => {
+      const found = all
+        .map((release) => ({ release, zip: release.assets.find((a) => a.name.startsWith(file) && a.name.endsWith('.zip')) }))
+        .filter((f) => !f.release.draft && f.zip !== undefined)
+        .sort((a, b) => a.release.prerelease - b.release.prerelease || b.release.published_at.localeCompare(a.release.published_at))[0];
+      if (found === undefined) return;
+      const { zip } = found;
+      button.href = zip.browser_download_url;
+      const about = document.createElement('small');
+      about.textContent = `${zip.name.slice(file.length, -4)}, ${Math.max(1, Math.round(zip.size / 1e6))} MB`;
+      button.append(about);
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
