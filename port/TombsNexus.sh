@@ -35,6 +35,10 @@ export TRX_CACHE_DIR="$DATA/trx/cache"
 export TRX_SCREENSHOTS_DIR="$DATA/screenshots"
 mkdir -p "$TRX_CONFIG_DIR" "$TRX_GAMES_DIR" "$TRX_CACHE_DIR" "$TRX_SCREENSHOTS_DIR"
 
+for program in "$GAMEDIR/nexus" "$TRXDIR/TRX"; do
+    [ ! -e "$program" ] || [ -x "$program" ] || $ESUDO chmod +x "$program"
+done
+
 # Neither program needs gptokeyb: both read the controller through SDL.
 pm_platform_helper "$GAMEDIR/nexus"
 : > "$GAMEDIR/nexus.log"

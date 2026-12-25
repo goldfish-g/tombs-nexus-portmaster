@@ -8,7 +8,8 @@ every other device you play on.
 
 The games are played by the
 [TRX port](https://github.com/goldfish-g/TRX/tree/feature/portmaster/tools/portmaster),
-a port of its own that has to be installed too. Both come with every
+version 1.13-r1 or newer. It is a port of its own that has to be installed too.
+Both come with every
 [release](https://github.com/goldfish-g/tombs-nexus-portmaster/releases).
 
 <!-- instructions -->
@@ -24,8 +25,8 @@ a port of its own that has to be installed too. Both come with every
 
 ## Install
 
-1. Download both zips from the release: `trx-portmaster-….zip` and
-   `tombs-nexus-portmaster-….zip`. Leave them zipped.
+1. Download both zips from the release: `tombs-nexus-portmaster-….zip`, and
+   `trx-portmaster-….zip`, the port that plays the games. Leave them zipped.
 2. Copy both into the `ports/autoinstall` folder on the handheld's card.
    PortMaster makes that folder when it starts; an older PortMaster looks in
    the `autoinstall` folder inside its own folder instead, on muOS
