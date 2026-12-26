@@ -11,6 +11,9 @@
 // game of that engine would share. So the profile's copy goes in its place
 // before TRX starts, and comes back after TRX quits. A profile without settings
 // starts from those the player had when all games shared them.
+//
+// A profile's first settings carry the language of the system too, as TRX picks
+// that itself only while it has no settings file.
 
 #include <stdbool.h>
 

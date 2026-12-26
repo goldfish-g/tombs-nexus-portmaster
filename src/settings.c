@@ -4,11 +4,15 @@
 
 #include <cJSON.h>
 
+#include <SDL.h>
+
+#include <dirent.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #define STARTING_SETTINGS "starting_settings.json5"
@@ -30,12 +34,88 @@ static void version_of(const char *const text, char out[9])
     snprintf(out, 9, "%08x", hash);
 }
 
+// The languages a game's strings come in, by the names of their files:
+// strings-de.json5 is German, strings.json5 English.
+typedef struct {
+    char **codes;
+    int count;
+} LANGUAGES;
+
+static void find_languages(LANGUAGES *const found, char *const dir_path, const char *const name)
+{
+    DIR *const dir = opendir(dir_path);
+    free(dir_path);
+    if (dir == NULL) {
+        return;
+    }
+    const struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        const char *const code = entry->d_name + strlen(name);
+        const char *const end = strrchr(entry->d_name, '.');
+        if (strncmp(entry->d_name, name, strlen(name)) != 0 || end == NULL
+            || strcmp(end, ".json5") != 0 || (code != end && *code != '-')) {
+            continue;
+        }
+        found->codes = xrealloc(found->codes, (found->count + 1) * sizeof(char *));
+        found->codes[found->count++] =
+            code == end ? xstrdup("en") : xasprintf("%.*s", (int)(end - code - 1), code + 1);
+    }
+    closedir(dir);
+}
+
+// The language TRX would pick on its first run, by the same rules
+// (lang_match.c): the first of the system's languages the game has exactly,
+// else one it has without a region, else one of another region of it. NULL
+// when it has none of them.
+static char *first_language(const char *const root, const char *const mod, const int engine)
+{
+    LANGUAGES found = { 0 };
+    find_languages(&found, xasprintf("%s/cfg", root), "base_strings");
+    find_languages(&found, xasprintf("%s/games/tr%d", root, engine), "strings");
+    find_languages(&found, xasprintf("%s/games/%s", root, mod), "strings");
+
+    char *match = NULL;
+    SDL_Locale *const wanted = SDL_GetPreferredLocales();
+    enum { EXACT, NO_REGION, OTHER_REGION, PASSES };
+    for (int pass = EXACT; wanted != NULL && match == NULL && pass < PASSES; pass++) {
+        for (const SDL_Locale *want = wanted; match == NULL && want->language != NULL; want++) {
+            const size_t length = strlen(want->language);
+            for (int i = 0; match == NULL && i < found.count; i++) {
+                const char *const code = found.codes[i];
+                if (strncasecmp(code, want->language, length) != 0
+                    || (code[length] != '\0' && code[length] != '-')) {
+                    continue;
+                }
+                const char *const region = code[length] == '-' ? code + length + 1 : NULL;
+                if (pass == OTHER_REGION || (pass == NO_REGION && region == NULL)
+                    || (pass == EXACT
+                        && (region == NULL ? want->country == NULL
+                                           : want->country != NULL
+                                    && strcasecmp(region, want->country) == 0))) {
+                    match = xstrdup(code);
+                }
+            }
+        }
+    }
+    SDL_free(wanted);
+    for (int i = 0; i < found.count; i++) {
+        free(found.codes[i]);
+    }
+    free(found.codes);
+    return match;
+}
+
 // The settings with the starting settings laid over them, as text, or NULL to
-// leave them as they are: either does not parse. No settings yet start empty.
-static char *lay(const char *const current_text, const char *const starting_text)
+// leave them as they are: either does not parse. No settings yet start with the
+// language alone: TRX picks one itself only while it has no settings file.
+static char *lay(
+    const char *const current_text, const char *const starting_text, const char *const language)
 {
     cJSON *const laid = cJSON_Parse(starting_text);
     cJSON *const current = current_text != NULL ? cJSON_Parse(current_text) : cJSON_CreateObject();
+    if (current_text == NULL && language != NULL) {
+        cJSON_AddStringToObject(current, "language", language);
+    }
     char *result = NULL;
     if (cJSON_IsObject(laid) && cJSON_IsObject(current)) {
         const cJSON *item;
@@ -61,7 +141,7 @@ static char *lay(const char *const current_text, const char *const starting_text
 // settings that do not parse are left as they were.
 static bool take_starting_settings(
     const char *const root, const char *const settings_dir, const char *const mod,
-    const char *const own_path)
+    const int engine, const char *const own_path)
 {
     char *const starting_path = xasprintf("%s/games/%s/" STARTING_SETTINGS, root, mod);
     char *const mark_path = xasprintf("%s/" STARTING_MARK, settings_dir);
@@ -78,7 +158,9 @@ static bool take_starting_settings(
         }
         if (mark == NULL || strcmp(mark, version) != 0) {
             read_file(own_path, &own, NULL);
-            char *const laid = lay(own, starting);
+            char *const language = own == NULL ? first_language(root, mod, engine) : NULL;
+            char *const laid = lay(own, starting, language);
+            free(language);
             if (laid == NULL) {
                 log_error("%s: the starting settings or the profile's do not parse; left as they were", mod);
             } else if (
@@ -133,7 +215,7 @@ bool Settings_HandOver(
     char *const in_play_path = xasprintf("%s/" IN_PLAY, data_dir);
 
     bool ok = start_from_first_settings(data_dir, engine, trx_path, own_path, file_exists(in_play_path))
-        && take_starting_settings(root, settings_dir, mod, own_path);
+        && take_starting_settings(root, settings_dir, mod, engine, own_path);
 
     // The profile's settings, or none for TRX to start from its defaults:
     // never those of the game played before.
