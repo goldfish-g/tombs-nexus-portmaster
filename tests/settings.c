@@ -51,14 +51,19 @@ static void begin(const char *const starting, const char *const screen)
     put_level(starting, screen);
 }
 
-static void start(void)
+static void start_with(const bool is_played)
 {
     char *const own_path = profile_file("TR2X.json5");
-    if (!take_starting_settings(m_Root, m_Own, MOD, ENGINE, own_path)) {
+    if (!take_starting_settings(m_Root, m_Own, MOD, ENGINE, own_path, is_played)) {
         printf("case %d: the card refused\n", m_Case);
         m_Wrong++;
     }
     free(own_path);
+}
+
+static void start(void)
+{
+    start_with(true);
 }
 
 // The profile's settings are these, no more and no less.
@@ -149,6 +154,36 @@ static void test_played(const bool is_text_kept, const bool is_new_package)
         "{\"aspect_mode\":\"4:3\",\"enable_vsync\":true,\"gamma\":1.5,\"fps\":30,\"text_scale\":1.4}");
 }
 
+// Ten levels brought no settings until 1.2, as their files end in zero bytes.
+static void test_first_settings(void)
+{
+    const char *const BROUGHT = "{\n  \"fps\": 30,\n  \"music_volume\": 0.5,\n"
+                                "  \"text_scale\": 1.4,\n  \"maximum_save_slots\": 20\n}";
+    const char *const HAS = "{\"fps\":60,\"music_volume\":0.3,\"text_scale\":1.0,"
+                            "\"maximum_save_slots\":24,\"x\":1}";
+    begin(BROUGHT, NULL);
+    put(profile_file("TR2X.json5"), HAS);
+    start_with(true);
+    expect("the first settings leave what the player changed, and all places to save in",
+        "{\"fps\":30,\"music_volume\":0.3,\"text_scale\":1.4,\"maximum_save_slots\":24,\"x\":1}");
+
+    begin(BROUGHT, NULL);
+    put(profile_file("TR2X.json5"), HAS);
+    start_with(false);
+    expect("but go over the settings all games shared once",
+        "{\"fps\":30,\"music_volume\":0.5,\"text_scale\":1.4,\"maximum_save_slots\":24,\"x\":1}");
+
+    // The level had a few settings before, from its original program.
+    begin("{\n  \"lighting_contrast\": \"high\"\n}", NULL);
+    put(profile_file("TR2X.json5"), HAS);
+    start_with(true);
+    put_level(BROUGHT, NULL);
+    start_with(true);
+    expect("the same for those that are new in a later package",
+        "{\"fps\":30,\"music_volume\":0.3,\"text_scale\":1.4,\"maximum_save_slots\":24,\"x\":1,"
+        "\"lighting_contrast\":\"high\"}");
+}
+
 // A package from between the one the profile took from and those without the
 // builder's screen, and only the version kept.
 static void test_package_between(void)
@@ -169,6 +204,7 @@ int main(const int argc, char **const argv)
         test_played((i & 1) != 0, (i & 2) != 0);
     }
     test_package_between();
+    test_first_settings();
     free(m_Root);
     free(m_Own);
     printf("%d wrong\n", m_Wrong);
