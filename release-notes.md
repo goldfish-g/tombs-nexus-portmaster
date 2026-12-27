@@ -10,6 +10,8 @@ It needs the TRX port too, which has
 - Old custom levels start the way their builder set them up: the brightness, the
   colour of the water, a picture while a level loads. A level already on the card
   gets this when you remove it and download it again. Its saves stay.
+- The picture fills the screen of your handheld, also in levels whose builder had
+  fixed another shape.
 - What you change in a level's settings stays, also after a new download.
 - Levels that bring their own settings start in the language of your handheld.
   They started in English.
