@@ -8,7 +8,7 @@ every other device you play on.
 
 The games are played by the
 [TRX port](https://github.com/goldfish-g/TRX/tree/feature/portmaster/tools/portmaster),
-version 1.13-r1 or newer. It is a port of its own, with its own
+version 1.13-r2 or newer. It is a port of its own, with its own
 [releases](https://github.com/goldfish-g/TRX/releases), and has to be installed
 too.
 
