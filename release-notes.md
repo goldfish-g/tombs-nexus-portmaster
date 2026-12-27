@@ -13,6 +13,9 @@ It needs the TRX port too, which has
 - What you change in a level's settings stays, also after a new download.
 - Levels that bring their own settings start in the language of your handheld.
   They started in English.
+- Your saves are safer when something is wrong in the cloud: one damaged save no
+  longer holds up the others, and the saves on the card stay when the cloud has
+  lost them.
 - Install it over the first release, together with the newer TRX: games, saves
   and settings stay.
 
