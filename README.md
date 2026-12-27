@@ -89,6 +89,7 @@ removed the same way.
 C with SDL2, cross-compiled for aarch64 in a container, as the TRX port is.
 `tools/build.sh` makes `out/tombsnexus.zip`, and `tools/deploy.sh` puts it on
 a handheld over SSH. `tools/release.sh` makes the package of a release.
+`tests/run.sh` runs the tests of the cloud sync, in a container of its own.
 
 ## The tutorial page
 
