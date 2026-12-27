@@ -694,10 +694,12 @@ static bool sync_saves(SYNC *const sync, cJSON *const profile, const char *const
     scan_saves(saves_dir, "saves", 1, local);
 
     cJSON *const stored = read_json(base_path);
-    const bool base_ours = same(str(stored, "account"), sync->account);
-    const cJSON *const base = base_ours ? cJSON_GetObjectItemCaseSensitive(stored, "files") : NULL;
-
     double theirs_rev = num(remote_saves, "rev");
+    // A cloud behind what was agreed on lost its data, or got an older copy
+    // back: what it lacks was not deleted, and goes up again.
+    const bool whole = same(str(stored, "account"), sync->account) && theirs_rev >= num(stored, "rev");
+    const cJSON *const base = whole ? cJSON_GetObjectItemCaseSensitive(stored, "files") : NULL;
+
     cJSON *theirs = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(remote_saves, "files"), true);
     if (!cJSON_IsObject(theirs)) {
         cJSON_Delete(theirs);
