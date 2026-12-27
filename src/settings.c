@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include "trx_settings.h"
 #include "util.h"
 
 #include <cJSON.h>
@@ -17,6 +18,8 @@
 #include <unistd.h>
 
 #define STARTING_SETTINGS "starting_settings.json5"
+// What the builder had set for their own screen, which no player gets.
+#define DEVICE_SETTINGS "device_settings.json5"
 #define STARTING_MARK "starting_settings.version"
 // The starting settings a profile took last, as the level brought them.
 #define STARTING_TAKEN "starting_settings.taken.json5"
@@ -46,6 +49,12 @@ static const struct {
     { "water_color", "\"#80E0FF\"" },
 };
 
+// Settings that have to fit the player's screen. Conversions before 1.2 handed
+// on the builder's, which fixed the picture at 16:9, say (TRCustoms 3987). A
+// level still installed from one of them does not pass them on any more, and
+// who has them from it loses them again, unless they changed them.
+static const char *const OF_THE_SCREEN[] = { "aspect_mode", "enable_vsync" };
+
 // A short, stable name for a version of a game's starting settings.
 static void version_of(const char *const text, char out[9])
 {
@@ -55,6 +64,16 @@ static void version_of(const char *const text, char out[9])
         hash *= 0x01000193u;
     }
     snprintf(out, 9, "%08x", hash);
+}
+
+static bool is_of_the_screen(const char *const key)
+{
+    for (size_t i = 0; i < ARRAY_SIZE(OF_THE_SCREEN); i++) {
+        if (strcmp(OF_THE_SCREEN[i], key) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static bool is_learned(const char *const key)
@@ -93,9 +112,10 @@ static bool is_what_trx_starts_with(const char *const key, const cJSON *const va
     return same;
 }
 
-// The starting settings without some of those the converter learned, as it
-// writes them: a line each, and no comma after the last.
-static char *without_learned(const char *const starting_text, const unsigned int without)
+// The starting settings without those for the builder's screen, and without
+// some of those the converter learned, as it writes them: a line each, and no
+// comma after the last.
+static char *without_settings(const char *const starting_text, const unsigned int without)
 {
     char *const out = xmalloc(strlen(starting_text) + 1);
     size_t size = 0;
@@ -104,7 +124,7 @@ static char *without_learned(const char *const starting_text, const unsigned int
         const size_t length = strcspn(line, "\n") + (line[strcspn(line, "\n")] == '\n');
         char key[64];
         const bool left_out = sscanf(line, "  \"%63[^\"]\":", key) == 1 && line[2] == '"'
-            && is_learned(key) && (without >> learned++ & 1) != 0;
+            && (is_of_the_screen(key) || (is_learned(key) && (without >> learned++ & 1) != 0));
         if (!left_out) {
             if (line[0] == '}' && size >= 2 && out[size - 2] == ',') {
                 out[size - 2] = '\n';
@@ -133,7 +153,7 @@ static cJSON *taken_before(
     }
     cJSON *result = NULL;
     for (unsigned int without = 1; without < 1u << learned && result == NULL; without++) {
-        char *const text = without_learned(starting_text, without);
+        char *const text = without_settings(starting_text, without);
         char its_version[9];
         version_of(text, its_version);
         if (strcmp(its_version, version) == 0) {
@@ -147,12 +167,17 @@ static cJSON *taken_before(
 // Whether the player set a profile's setting: it stays when the level brings a
 // value for it.
 static bool is_players(
-    const cJSON *const current, const cJSON *const before, const bool is_first,
-    const cJSON *const item)
+    const cJSON *const current, const cJSON *const before, const cJSON *const usual,
+    const bool is_first, const cJSON *const item)
 {
     const cJSON *const own = cJSON_GetObjectItemCaseSensitive(current, item->string);
     if (own == NULL) {
         return false;
+    }
+    // Never fewer places to save in than there were: what is in them would be
+    // gone from the list.
+    if (strcmp(item->string, "maximum_save_slots") == 0 && own->valuedouble > item->valuedouble) {
+        return true;
     }
     const cJSON *const last = cJSON_GetObjectItemCaseSensitive(before, item->string);
     if (last != NULL) {
@@ -161,9 +186,12 @@ static bool is_players(
     if (is_learned(item->string)) {
         return !is_what_trx_starts_with(item->string, own);
     }
-    // What TRX starts with is not known here. The level's first settings go
-    // over it; after ones that are not known either, it may be the player's.
-    return !is_first && before == NULL;
+    // After earlier ones that are not known, it may be the player's.
+    if (!is_first && before == NULL) {
+        return true;
+    }
+    const cJSON *const start = cJSON_GetObjectItemCaseSensitive(usual, item->string);
+    return start != NULL && !is_same(start, own);
 }
 
 // Settings that say one thing together: where one of them is the player's, both
@@ -173,14 +201,14 @@ static const char *const TOGETHER[][2] = { { "fog_start", "fog_end" } };
 // The settings to leave as they are, by name: those the player set and what
 // goes with them.
 static cJSON *find_players(
-    const cJSON *const current, const cJSON *const before, const bool is_first,
-    const cJSON *const laid)
+    const cJSON *const current, const cJSON *const before, const cJSON *const usual,
+    const bool is_first, const cJSON *const laid)
 {
     cJSON *const kept = cJSON_CreateObject();
     const cJSON *item;
     cJSON_ArrayForEach(item, laid)
     {
-        if (is_players(current, before, is_first, item)) {
+        if (is_players(current, before, usual, is_first, item)) {
             cJSON_AddTrueToObject(kept, item->string);
         }
     }
@@ -264,14 +292,36 @@ static char *first_language(const char *const root, const char *const mod, const
     return match;
 }
 
+// Takes the settings for the builder's screen from a profile that has them from
+// the level: TRX goes back to its own. Which those were is in the settings the
+// profile took, or, where they were not kept, in what the level tells of them.
+static void give_back_the_screen(
+    cJSON *const current, const cJSON *const before, const char *const screen_text)
+{
+    cJSON *const screen = before == NULL && screen_text != NULL ? cJSON_Parse(screen_text) : NULL;
+    for (size_t i = 0; i < ARRAY_SIZE(OF_THE_SCREEN); i++) {
+        const cJSON *const builders =
+            cJSON_GetObjectItemCaseSensitive(before != NULL ? before : screen, OF_THE_SCREEN[i]);
+        const cJSON *const own = cJSON_GetObjectItemCaseSensitive(current, OF_THE_SCREEN[i]);
+        if (builders != NULL && own != NULL && is_same(builders, own)) {
+            cJSON_DeleteItemFromObjectCaseSensitive(current, OF_THE_SCREEN[i]);
+        }
+    }
+    cJSON_Delete(screen);
+}
+
 // The settings with the starting settings laid over them, as text, or NULL to
 // leave them as they are: either does not parse. No settings yet start with the
 // language alone: TRX picks one itself only while it has no settings file. What
 // the player has set themselves stays. The version of the starting settings
 // taken last is NULL the first time, their text where only the version was kept.
+// The builder's settings for their own screen are NULL where nobody knows them.
+// What TRX usually starts with is NULL where the settings are not the player's
+// for this game: the level's go over all of them.
 static char *lay(
     const char *const current_text, const char *const starting_text, const char *const language,
-    const char *const taken_version, const char *const taken_text)
+    const char *const taken_version, const char *const taken_text,
+    const char *const screen_text, const char *const usual_text)
 {
     cJSON *const laid = cJSON_Parse(starting_text);
     cJSON *const current = current_text != NULL ? cJSON_Parse(current_text) : cJSON_CreateObject();
@@ -289,8 +339,10 @@ static char *lay(
             before = strcmp(version, taken_version) == 0
                 ? cJSON_Parse(taken_text)
                 : taken_before(laid, starting_text, taken_version);
+            give_back_the_screen(current, before, screen_text);
         }
-        cJSON *const kept = find_players(current, before, taken_version == NULL, laid);
+        cJSON *const usual = usual_text != NULL ? cJSON_Parse(usual_text) : NULL;
+        cJSON *const kept = find_players(current, before, usual, taken_version == NULL, laid);
         const cJSON *item;
         cJSON_ArrayForEach(item, laid)
         {
@@ -305,6 +357,7 @@ static char *lay(
             }
         }
         cJSON_Delete(kept);
+        cJSON_Delete(usual);
         cJSON_Delete(before);
         result = cJSON_Print(current);
     }
@@ -320,28 +373,44 @@ static char *lay(
 // parse are left as they were.
 static bool take_starting_settings(
     const char *const root, const char *const settings_dir, const char *const mod,
-    const int engine, const char *const own_path)
+    const int engine, const char *const own_path, const bool is_played)
 {
     char *const starting_path = xasprintf("%s/games/%s/" STARTING_SETTINGS, root, mod);
+    char *const screen_path = xasprintf("%s/games/%s/" DEVICE_SETTINGS, root, mod);
     char *const mark_path = xasprintf("%s/" STARTING_MARK, settings_dir);
     char *const taken_path = xasprintf("%s/" STARTING_TAKEN, settings_dir);
+    char *brought = NULL;
     char *starting = NULL;
     char *mark = NULL;
     char *taken = NULL;
     char *own = NULL;
+    char *screen = NULL;
     bool ok = true;
-    if (read_file(starting_path, &starting, NULL)) {
+    if (read_file(starting_path, &brought, NULL)) {
         char version[9];
+        char brought_version[9];
+        starting = without_settings(brought, 0);
         version_of(starting, version);
+        version_of(brought, brought_version);
         read_file(mark_path, &mark, NULL);
         if (mark != NULL) {
             mark[strcspn(mark, "\r\n")] = '\0';
         }
         if (mark == NULL || strcmp(mark, version) != 0) {
             read_file(own_path, &own, NULL);
-            read_file(taken_path, &taken, NULL);
+            // A profile that kept only the version may still have the level it is of.
+            if (mark != NULL && strcmp(mark, brought_version) == 0) {
+                taken = xstrdup(brought);
+            } else {
+                read_file(taken_path, &taken, NULL);
+            }
+            if (!read_file(screen_path, &screen, NULL)) {
+                screen = xstrdup(brought);
+            }
             char *const language = own == NULL ? first_language(root, mod, engine) : NULL;
-            char *const laid = lay(own, starting, language, mark, taken);
+            const char *const usual =
+                is_played && engine < (int)ARRAY_SIZE(TRX_SETTINGS) ? TRX_SETTINGS[engine] : NULL;
+            char *const laid = lay(own, starting, language, mark, taken, screen, usual);
             free(language);
             if (laid == NULL) {
                 log_error("%s: the starting settings or the profile's do not parse; left as they were", mod);
@@ -361,8 +430,11 @@ static bool take_starting_settings(
     free(taken);
     free(mark);
     free(starting);
+    free(screen);
+    free(brought);
     free(taken_path);
     free(mark_path);
+    free(screen_path);
     free(starting_path);
     return ok;
 }
@@ -398,9 +470,10 @@ bool Settings_HandOver(
     char *const trx_path = xasprintf("%s/cfg/TR%dX.json5", root, engine);
     char *const own_path = xasprintf("%s/TR%dX.json5", settings_dir, engine);
     char *const in_play_path = xasprintf("%s/" IN_PLAY, data_dir);
+    const bool is_played = file_exists(own_path);
 
     bool ok = start_from_first_settings(data_dir, engine, trx_path, own_path, file_exists(in_play_path))
-        && take_starting_settings(root, settings_dir, mod, engine, own_path);
+        && take_starting_settings(root, settings_dir, mod, engine, own_path, is_played);
 
     // The profile's settings, or none for TRX to start from its defaults:
     // never those of the game played before.

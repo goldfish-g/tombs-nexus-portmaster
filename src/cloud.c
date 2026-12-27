@@ -694,10 +694,12 @@ static bool sync_saves(SYNC *const sync, cJSON *const profile, const char *const
     scan_saves(saves_dir, "saves", 1, local);
 
     cJSON *const stored = read_json(base_path);
-    const bool base_ours = same(str(stored, "account"), sync->account);
-    const cJSON *const base = base_ours ? cJSON_GetObjectItemCaseSensitive(stored, "files") : NULL;
-
     double theirs_rev = num(remote_saves, "rev");
+    // A cloud behind what was agreed on lost its data, or got an older copy
+    // back: what it lacks was not deleted, and goes up again.
+    const bool whole = same(str(stored, "account"), sync->account) && theirs_rev >= num(stored, "rev");
+    const cJSON *const base = whole ? cJSON_GetObjectItemCaseSensitive(stored, "files") : NULL;
+
     cJSON *theirs = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(remote_saves, "files"), true);
     if (!cJSON_IsObject(theirs)) {
         cJSON_Delete(theirs);
@@ -705,7 +707,7 @@ static bool sync_saves(SYNC *const sync, cJSON *const profile, const char *const
     }
 
     bool ok = false;
-    for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+    for (int attempt = 0; attempt < 3; attempt++) {
         MERGE merge = merge_saves(local, theirs, base ? base : NULL);
         double agreed = theirs_rev;
         bool sent = true;
@@ -769,13 +771,29 @@ static bool sync_saves(SYNC *const sync, cJSON *const profile, const char *const
             break;
         }
 
-        bool written = true;
+        // A save that does not come whole stays as it is here, and as it was in
+        // what was agreed on, so the next sync tries it again. The others are
+        // settled: left unsettled, one that changes on another device later
+        // could lose to this card's, and a deleted one come back.
+        cJSON *const agreed_files = cJSON_Duplicate(merge.result, true);
+        bool all_came = true;
         const cJSON *path;
         cJSON_ArrayForEach(path, merge.download)
         {
-            written = written
-                && download_file(sync, storage, path->valuestring,
-                                 cJSON_GetObjectItemCaseSensitive(merge.result, path->valuestring));
+            const char *const name = path->valuestring;
+            // Out of reach once is enough: each try would wait as long again.
+            if (!sync->result->offline
+                && download_file(sync, storage, name,
+                                 cJSON_GetObjectItemCaseSensitive(merge.result, name))) {
+                continue;
+            }
+            all_came = false;
+            log_info("%s of %s did not come whole; the next sync tries it again", name, mod);
+            const cJSON *const before = cJSON_GetObjectItemCaseSensitive(base, name);
+            cJSON_DeleteItemFromObjectCaseSensitive(agreed_files, name);
+            if (before != NULL) {
+                cJSON_AddItemToObject(agreed_files, name, cJSON_Duplicate(before, true));
+            }
         }
         cJSON_ArrayForEach(path, merge.remove)
         {
@@ -785,21 +803,17 @@ static bool sync_saves(SYNC *const sync, cJSON *const profile, const char *const
                 free(full);
             }
         }
-        if (written) {
-            cJSON *const agreed_base = cJSON_CreateObject();
-            set_str(agreed_base, "account", sync->account);
-            set(agreed_base, "rev", cJSON_CreateNumber(agreed));
-            set(agreed_base, "files", cJSON_Duplicate(merge.result, true));
-            ok = write_json(base_path, agreed_base);
-            cJSON_Delete(agreed_base);
-            if (cJSON_GetArraySize(merge.result) > 0) {
-                note_storage_mod(profile, mod);
-            }
+        cJSON *const agreed_base = cJSON_CreateObject();
+        set_str(agreed_base, "account", sync->account);
+        set(agreed_base, "rev", cJSON_CreateNumber(agreed));
+        set(agreed_base, "files", agreed_files);
+        ok = write_json(base_path, agreed_base) && all_came;
+        cJSON_Delete(agreed_base);
+        if (cJSON_GetArraySize(merge.result) > 0) {
+            note_storage_mod(profile, mod);
         }
         free_merge(&merge);
-        if (!written) {
-            break;
-        }
+        break;
     }
 
     cJSON_Delete(theirs);
