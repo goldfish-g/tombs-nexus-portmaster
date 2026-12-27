@@ -8,7 +8,7 @@ every other device you play on.
 
 The games are played by the
 [TRX port](https://github.com/goldfish-g/TRX/tree/feature/portmaster/tools/portmaster),
-version 1.13-r1 or newer. It is a port of its own, with its own
+version 1.13-r2 or newer. It is a port of its own, with its own
 [releases](https://github.com/goldfish-g/TRX/releases), and has to be installed
 too.
 
@@ -17,8 +17,8 @@ too.
 
 - A handheld with [PortMaster](https://portmaster.games), a 64-bit ARM
   processor and OpenGL ES 3.0. Its system must have glibc 2.28 or newer, as
-  current versions of muOS, ArkOS, ROCKNIX and Knulli do. Tried on the
-  Anbernic RG34SP with muOS.
+  current versions of muOS, ArkOS, ROCKNIX and Knulli do. The first
+  release was tried on the Anbernic RG34SP with muOS.
 - Wi-Fi on the handheld, and a phone to sign in with.
 - A Steam account that owns the games. Unfinished Business and The Golden
   Mask are free for everyone.

@@ -12,15 +12,15 @@
 set -euo pipefail
 
 REPO=goldfish-g/tombs-nexus-portmaster
-# Counts the packages made of one version.
-REVISION=r2
-TRX_TAG=portmaster-1.13-r1
+# Counts the packages made of one version. Each has a release of its own.
+REVISION=r3
+TRX_TAG=portmaster-1.13-r2
 # The consoles this package was tried on; empty for a new one.
-TRIED_ON="Anbernic RG34SP with muOS"
+TRIED_ON=
 
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
-TAG="v$VERSION"
+TAG="v$VERSION-$REVISION"
 ZIP="tombs-nexus-portmaster-$VERSION-$REVISION.zip"
 OUT=out/release
 
@@ -64,7 +64,7 @@ case "${1:-build}" in
         fi
         (cd "$OUT" && sha256sum -c "$ZIP.sha256")
         gh release create "$TAG" "$OUT/$ZIP" "$OUT/$ZIP.sha256" --repo "$REPO" "${MARK[@]}" \
-            --target "$(cat "$OUT/commit")" --title "Tombs Nexus $VERSION for PortMaster handhelds" \
+            --target "$(cat "$OUT/commit")" --title "Tombs Nexus $VERSION for PortMaster handhelds ($REVISION)" \
             --notes-file "$OUT/notes.md"
         ;;
     *)
