@@ -144,8 +144,8 @@ static cJSON *taken_before(
     return result;
 }
 
-// Whether a profile's setting stays when the level brings a value for it:
-// because the player set it, or because the level brought the same before.
+// Whether the player set a profile's setting: it stays when the level brings a
+// value for it.
 static bool is_players(
     const cJSON *const current, const cJSON *const before, const bool is_first,
     const cJSON *const item)
@@ -156,7 +156,7 @@ static bool is_players(
     }
     const cJSON *const last = cJSON_GetObjectItemCaseSensitive(before, item->string);
     if (last != NULL) {
-        return is_same(last, item) || !is_same(last, own);
+        return !is_same(last, own);
     }
     if (is_learned(item->string)) {
         return !is_what_trx_starts_with(item->string, own);
@@ -164,6 +164,33 @@ static bool is_players(
     // What TRX starts with is not known here. The level's first settings go
     // over it; after ones that are not known either, it may be the player's.
     return !is_first && before == NULL;
+}
+
+// Settings that say one thing together: where one of them is the player's, both
+// are.
+static const char *const TOGETHER[][2] = { { "fog_start", "fog_end" } };
+
+// The settings to leave as they are, by name: those the player set and what
+// goes with them.
+static cJSON *find_players(
+    const cJSON *const current, const cJSON *const before, const bool is_first,
+    const cJSON *const laid)
+{
+    cJSON *const kept = cJSON_CreateObject();
+    const cJSON *item;
+    cJSON_ArrayForEach(item, laid)
+    {
+        if (is_players(current, before, is_first, item)) {
+            cJSON_AddTrueToObject(kept, item->string);
+        }
+    }
+    for (size_t i = 0; i < ARRAY_SIZE(TOGETHER); i++) {
+        if (cJSON_HasObjectItem(kept, TOGETHER[i][0]) || cJSON_HasObjectItem(kept, TOGETHER[i][1])) {
+            cJSON_AddTrueToObject(kept, TOGETHER[i][0]);
+            cJSON_AddTrueToObject(kept, TOGETHER[i][1]);
+        }
+    }
+    return kept;
 }
 
 // The languages a game's strings come in, by the names of their files:
@@ -263,10 +290,11 @@ static char *lay(
                 ? cJSON_Parse(taken_text)
                 : taken_before(laid, starting_text, taken_version);
         }
+        cJSON *const kept = find_players(current, before, taken_version == NULL, laid);
         const cJSON *item;
         cJSON_ArrayForEach(item, laid)
         {
-            if (is_players(current, before, taken_version == NULL, item)) {
+            if (cJSON_HasObjectItem(kept, item->string)) {
                 continue;
             }
             cJSON *const copy = cJSON_Duplicate(item, true);
@@ -276,6 +304,7 @@ static char *lay(
                 cJSON_AddItemToObject(current, item->string, copy);
             }
         }
+        cJSON_Delete(kept);
         cJSON_Delete(before);
         result = cJSON_Print(current);
     }
