@@ -8,6 +8,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,11 +18,33 @@
 
 #define STARTING_SETTINGS "starting_settings.json5"
 #define STARTING_MARK "starting_settings.version"
+// The starting settings a profile took last, as the level brought them.
+#define STARTING_TAKEN "starting_settings.taken.json5"
 // Where the settings in TRX's place go back to: TRX's file, then the profile's.
 #define IN_PLAY "settings-in-play"
 // The settings every game of an engine shared before each profile had its
 // own, for profiles without any to start from.
 #define FIRST_SETTINGS "first-settings"
+
+// What TRX itself starts with in the settings a level made for an original
+// program can bring. The converter learned them one after the other, so they
+// reach levels already played, whose settings file has every setting in it.
+static const struct {
+    const char *key;
+    const char *value;
+} TRX_STARTS_WITH[] = {
+    { "enable_ps1_rain", "false" },
+    { "enable_rain_splashes", "true" },
+    { "fog_end", "30" },
+    { "fog_start", "22" },
+    { "fov", "80" },
+    { "gamma", "2.5" },
+    { "lighting_contrast", "\"medium\"" },
+    { "lighting_curve", "\"saturate\"" },
+    { "loading_screens", "\"disabled\"" },
+    { "water_color", "\"#72FFFF\"" },
+    { "water_color", "\"#80E0FF\"" },
+};
 
 // A short, stable name for a version of a game's starting settings.
 static void version_of(const char *const text, char out[9])
@@ -32,6 +55,115 @@ static void version_of(const char *const text, char out[9])
         hash *= 0x01000193u;
     }
     snprintf(out, 9, "%08x", hash);
+}
+
+static bool is_learned(const char *const key)
+{
+    for (size_t i = 0; i < ARRAY_SIZE(TRX_STARTS_WITH); i++) {
+        if (strcmp(TRX_STARTS_WITH[i].key, key) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether two values are the same setting: the game writes numbers and
+// colours its own way.
+static bool is_same(const cJSON *const a, const cJSON *const b)
+{
+    if (cJSON_IsNumber(a) && cJSON_IsNumber(b)) {
+        return fabs(a->valuedouble - b->valuedouble) < 1e-4;
+    }
+    if (cJSON_IsString(a) && cJSON_IsString(b)) {
+        return strcasecmp(a->valuestring, b->valuestring) == 0;
+    }
+    return cJSON_Compare(a, b, true);
+}
+
+static bool is_what_trx_starts_with(const char *const key, const cJSON *const value)
+{
+    bool same = false;
+    for (size_t i = 0; i < ARRAY_SIZE(TRX_STARTS_WITH) && !same; i++) {
+        if (strcmp(TRX_STARTS_WITH[i].key, key) == 0) {
+            cJSON *const start = cJSON_Parse(TRX_STARTS_WITH[i].value);
+            same = is_same(start, value);
+            cJSON_Delete(start);
+        }
+    }
+    return same;
+}
+
+// The starting settings without some of those the converter learned, as it
+// writes them: a line each, and no comma after the last.
+static char *without_learned(const char *const starting_text, const unsigned int without)
+{
+    char *const out = xmalloc(strlen(starting_text) + 1);
+    size_t size = 0;
+    unsigned int learned = 0;
+    for (const char *line = starting_text; *line != '\0';) {
+        const size_t length = strcspn(line, "\n") + (line[strcspn(line, "\n")] == '\n');
+        char key[64];
+        const bool left_out = sscanf(line, "  \"%63[^\"]\":", key) == 1 && line[2] == '"'
+            && is_learned(key) && (without >> learned++ & 1) != 0;
+        if (!left_out) {
+            if (line[0] == '}' && size >= 2 && out[size - 2] == ',') {
+                out[size - 2] = '\n';
+                size--;
+            }
+            memcpy(out + size, line, length);
+            size += length;
+        }
+        line += length;
+    }
+    out[size] = '\0';
+    return out;
+}
+
+// The starting settings a profile took when only their version was kept: the
+// present ones without some of those the converter learned since. NULL when
+// they were others.
+static cJSON *taken_before(
+    const cJSON *const starting, const char *const starting_text, const char *const version)
+{
+    unsigned int learned = 0;
+    const cJSON *item;
+    cJSON_ArrayForEach(item, starting)
+    {
+        learned += is_learned(item->string);
+    }
+    cJSON *result = NULL;
+    for (unsigned int without = 1; without < 1u << learned && result == NULL; without++) {
+        char *const text = without_learned(starting_text, without);
+        char its_version[9];
+        version_of(text, its_version);
+        if (strcmp(its_version, version) == 0) {
+            result = cJSON_Parse(text);
+        }
+        free(text);
+    }
+    return result;
+}
+
+// Whether a profile's setting stays when the level brings a value for it:
+// because the player set it, or because the level brought the same before.
+static bool is_players(
+    const cJSON *const current, const cJSON *const before, const bool is_first,
+    const cJSON *const item)
+{
+    const cJSON *const own = cJSON_GetObjectItemCaseSensitive(current, item->string);
+    if (own == NULL) {
+        return false;
+    }
+    const cJSON *const last = cJSON_GetObjectItemCaseSensitive(before, item->string);
+    if (last != NULL) {
+        return is_same(last, item) || !is_same(last, own);
+    }
+    if (is_learned(item->string)) {
+        return !is_what_trx_starts_with(item->string, own);
+    }
+    // What TRX starts with is not known here. The level's first settings go
+    // over it; after ones that are not known either, it may be the player's.
+    return !is_first && before == NULL;
 }
 
 // The languages a game's strings come in, by the names of their files:
@@ -107,9 +239,12 @@ static char *first_language(const char *const root, const char *const mod, const
 
 // The settings with the starting settings laid over them, as text, or NULL to
 // leave them as they are: either does not parse. No settings yet start with the
-// language alone: TRX picks one itself only while it has no settings file.
+// language alone: TRX picks one itself only while it has no settings file. What
+// the player has set themselves stays. The version of the starting settings
+// taken last is NULL the first time, their text where only the version was kept.
 static char *lay(
-    const char *const current_text, const char *const starting_text, const char *const language)
+    const char *const current_text, const char *const starting_text, const char *const language,
+    const char *const taken_version, const char *const taken_text)
 {
     cJSON *const laid = cJSON_Parse(starting_text);
     cJSON *const current = current_text != NULL ? cJSON_Parse(current_text) : cJSON_CreateObject();
@@ -118,16 +253,30 @@ static char *lay(
     }
     char *result = NULL;
     if (cJSON_IsObject(laid) && cJSON_IsObject(current)) {
+        cJSON *before = NULL;
+        if (taken_version != NULL) {
+            char version[9] = "";
+            if (taken_text != NULL) {
+                version_of(taken_text, version);
+            }
+            before = strcmp(version, taken_version) == 0
+                ? cJSON_Parse(taken_text)
+                : taken_before(laid, starting_text, taken_version);
+        }
         const cJSON *item;
         cJSON_ArrayForEach(item, laid)
         {
+            if (is_players(current, before, taken_version == NULL, item)) {
+                continue;
+            }
             cJSON *const copy = cJSON_Duplicate(item, true);
-            if (cJSON_HasObjectItem(current, item->string)) {
+            if (cJSON_GetObjectItemCaseSensitive(current, item->string) != NULL) {
                 cJSON_ReplaceItemInObjectCaseSensitive(current, item->string, copy);
             } else {
                 cJSON_AddItemToObject(current, item->string, copy);
             }
         }
+        cJSON_Delete(before);
         result = cJSON_Print(current);
     }
     cJSON_Delete(laid);
@@ -136,17 +285,20 @@ static char *lay(
 }
 
 // Lays the game's starting settings over the profile's, once for each version
-// of them, so a profile made before the level brought them gets them too, and
-// whatever the player changes afterwards stays. False when the card refuses;
-// settings that do not parse are left as they were.
+// of them, so a profile made before the level brought them gets them too.
+// Whatever the player has changed stays, also when a newer package of the
+// level brings other ones. False when the card refuses; settings that do not
+// parse are left as they were.
 static bool take_starting_settings(
     const char *const root, const char *const settings_dir, const char *const mod,
     const int engine, const char *const own_path)
 {
     char *const starting_path = xasprintf("%s/games/%s/" STARTING_SETTINGS, root, mod);
     char *const mark_path = xasprintf("%s/" STARTING_MARK, settings_dir);
+    char *const taken_path = xasprintf("%s/" STARTING_TAKEN, settings_dir);
     char *starting = NULL;
     char *mark = NULL;
+    char *taken = NULL;
     char *own = NULL;
     bool ok = true;
     if (read_file(starting_path, &starting, NULL)) {
@@ -158,13 +310,15 @@ static bool take_starting_settings(
         }
         if (mark == NULL || strcmp(mark, version) != 0) {
             read_file(own_path, &own, NULL);
+            read_file(taken_path, &taken, NULL);
             char *const language = own == NULL ? first_language(root, mod, engine) : NULL;
-            char *const laid = lay(own, starting, language);
+            char *const laid = lay(own, starting, language, mark, taken);
             free(language);
             if (laid == NULL) {
                 log_error("%s: the starting settings or the profile's do not parse; left as they were", mod);
             } else if (
                 write_file_atomic(own_path, laid, strlen(laid))
+                && write_file_atomic(taken_path, starting, strlen(starting))
                 && write_file_atomic(mark_path, version, strlen(version))) {
                 log_info("%s: laid its starting settings (%s) over the profile's", mod, version);
             } else {
@@ -175,8 +329,10 @@ static bool take_starting_settings(
         }
     }
     free(own);
+    free(taken);
     free(mark);
     free(starting);
+    free(taken_path);
     free(mark_path);
     free(starting_path);
     return ok;

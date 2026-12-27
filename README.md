@@ -73,7 +73,8 @@ removed the same way.
   settings for its game, which go in TRX's place for the session and come
   back after. A custom level starts from the settings its builder played it
   with (how it saves, crystals or anywhere; how it looks), which the converter
-  keeps beside it: they go over the profile's once for each version.
+  keeps beside it: they go over the profile's once for each version, except
+  where the player has changed them.
 - **The launcher hands over to TRX.** Picking a game closes the launcher and
   starts TRX; quitting TRX brings the launcher back, which uploads the
   session's saves first. Only one program holds the screen at a time.
