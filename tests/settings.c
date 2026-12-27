@@ -149,6 +149,17 @@ static void test_played(const bool is_text_kept, const bool is_new_package)
         "{\"aspect_mode\":\"4:3\",\"enable_vsync\":true,\"gamma\":1.5,\"fps\":30,\"text_scale\":1.4}");
 }
 
+// A package from between the one the profile took from and those without the
+// builder's screen, and only the version kept.
+static void test_package_between(void)
+{
+    begin("{\n  \"aspect_mode\": \"16:9\",\n  \"gamma\": 1.5,\n  \"fps\": 30\n}", NULL);
+    take_all("{\"aspect_mode\":\"16:9\",\"gamma\":2}", false);
+    start();
+    expect("the builder's screen goes with a package from in between",
+        "{\"gamma\":2,\"fps\":30}");
+}
+
 int main(const int argc, char **const argv)
 {
     setlinebuf(stdout);
@@ -157,6 +168,7 @@ int main(const int argc, char **const argv)
     for (int i = 0; i < 4; i++) {
         test_played((i & 1) != 0, (i & 2) != 0);
     }
+    test_package_between();
     free(m_Root);
     free(m_Own);
     printf("%d wrong\n", m_Wrong);
