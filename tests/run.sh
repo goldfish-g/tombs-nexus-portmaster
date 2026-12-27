@@ -13,9 +13,12 @@ if ! "$ENGINE" image inspect "$IMAGE" > /dev/null 2>&1; then
 fi
 
 "$ENGINE" run --rm --network none -v "${NEXUS_MOUNT:-$ROOT}:/app:ro" -w /app "$IMAGE" \
-    sh -ec 'gcc -std=gnu11 -D_GNU_SOURCE -g -O1 -fsanitize=address,undefined \
-            -fno-sanitize-recover=undefined -Wall -Wextra -Wno-unused-parameter \
-            -Wno-format-truncation -Itests -I/usr/include/cjson \
-            -o /tmp/cloud tests/cloud.c src/util.c -lcjson
-        mkdir /tmp/cards
-        /tmp/cloud /tmp/cards'
+    sh -ec 'mkdir /tmp/cards
+        for test in cloud settings; do
+            gcc -std=gnu11 -D_GNU_SOURCE -g -O1 -fsanitize=address,undefined \
+                -fno-sanitize-recover=undefined -Wall -Wextra -Wno-unused-parameter \
+                -Wno-format-truncation -Itests -I/usr/include/cjson \
+                -o /tmp/$test tests/$test.c src/util.c -lcjson
+            mkdir /tmp/cards/$test
+            /tmp/$test /tmp/cards/$test
+        done'
