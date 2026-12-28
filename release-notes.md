@@ -10,6 +10,8 @@ It needs the TRX port too, which has
 - Old levels show the pictures their builder made: at the start, behind the title,
   while a level loads, and with the credits at the end. They also use the words the
   builder wrote for the menus and items, and play more of their music.
+- Old Tomb Raider I levels have the level names, title pictures and music of the program
+  they came with, and the statistics of old levels show the number of secrets a PC shows.
 - After the last level a builder sent, you see the statistics and the game closes, as
   on a PC.
 - Old Tomb Raider II levels show as far as their builder saw them, such as the
