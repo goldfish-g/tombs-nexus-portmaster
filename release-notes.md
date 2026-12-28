@@ -7,11 +7,16 @@ It needs the TRX port too, which has
 
 ## What is new
 
+- Old levels show the pictures their builder made: at the start, behind the title,
+  while a level loads, and with the credits at the end. They also use the words the
+  builder wrote for the menus and items, and play more of their music.
+- After the last level a builder sent, you see the statistics and the game closes, as
+  on a PC.
 - Old Tomb Raider II levels show as far as their builder saw them, such as the
-  castle across the lake in Tomb Raider II Silver. If you have set a view distance
-  of your own, it stays.
+  castle across the lake in Tomb Raider II Silver.
 - Lara wears the outfit the builder picked, such as the bomber jacket in The
   Celtic Valley, and changes it during a level where the builder made her.
+- A view distance or a volume you have set yourself stays as you set it.
 - A level already on the card gets this when you remove it and download it again.
   Its saves stay.
 - Install it over the older release, together with the newer TRX, which shows
