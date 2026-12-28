@@ -7,19 +7,15 @@ It needs the TRX port too, which has
 
 ## What is new
 
-- Old custom levels start the way their builder set them up: the brightness, the
-  colour of the water, a picture while a level loads. A level already on the card
-  gets this when you remove it and download it again. Its saves stay.
-- The picture fills the screen of your handheld, also in levels whose builder had
-  fixed another shape.
-- What you change in a level's settings stays, also after a new download.
-- Levels that bring their own settings start in the language of your handheld.
-  They started in English.
-- Your saves are safer when something is wrong in the cloud: one damaged save no
-  longer holds up the others, and the saves on the card stay when the cloud has
-  lost them.
-- Install it over the first release, together with the newer TRX: games, saves
-  and settings stay.
+- Old Tomb Raider II levels show as far as their builder saw them, such as the
+  castle across the lake in Tomb Raider II Silver. If you have set a view distance
+  of your own, it stays.
+- Lara wears the outfit the builder picked, such as the bomber jacket in The
+  Celtic Valley, and changes it during a level where the builder made her.
+- A level already on the card gets this when you remove it and download it again.
+  Its saves stay.
+- Install it over the older release, together with the newer TRX, which shows
+  loading pictures, menus and credits whole: games, saves and settings stay.
 
 ## Known limits
 

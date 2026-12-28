@@ -13,8 +13,8 @@ set -euo pipefail
 
 REPO=goldfish-g/tombs-nexus-portmaster
 # Counts the packages made of one version. Each has a release of its own.
-REVISION=r3
-TRX_TAG=portmaster-1.13-r2
+REVISION=r1
+TRX_TAG=portmaster-1.13-r3
 # The consoles this package was tried on; empty for a new one.
 TRIED_ON=
 
