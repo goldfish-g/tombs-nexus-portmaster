@@ -195,6 +195,36 @@ static void test_package_between(void)
         "{\"gamma\":2,\"fps\":30}");
 }
 
+// TRX counted its volumes from 0 to 10 and named some choices by numbers once,
+// which it cannot read any more: it writes what it usually starts with instead.
+static void test_older_counting(void)
+{
+    const char *const EARLIER =
+        "{\n  \"sound_volume\": 3,\n  \"music_volume\": 3,\n  \"texture_filter\": 1\n}";
+    const char *const NOW = "{\n  \"sound_volume\": 0.3,\n  \"music_volume\": 0.3,\n"
+                            "  \"texture_filter\": \"bilinear\",\n  \"master_volume\": 1,\n"
+                            "  \"ambient_volume\": 0.3\n}";
+    begin(EARLIER, NULL);
+    start();
+    put(profile_file("TR2X.json5"),
+        "{\"sound_volume\":1,\"music_volume\":1,\"texture_filter\":\"point\","
+        "\"master_volume\":0.8,\"ambient_volume\":1}");
+    put_level(NOW, NULL);
+    start();
+    expect("volumes TRX could not read reach a player who left them alone", NOW);
+
+    begin(EARLIER, NULL);
+    start();
+    put(profile_file("TR2X.json5"),
+        "{\"sound_volume\":1,\"music_volume\":0.4,\"texture_filter\":\"point\","
+        "\"master_volume\":0.8,\"ambient_volume\":1}");
+    put_level(NOW, NULL);
+    start();
+    expect("and turn up nothing for one who turned any down",
+        "{\"sound_volume\":1,\"music_volume\":0.4,\"texture_filter\":\"bilinear\","
+        "\"master_volume\":0.8,\"ambient_volume\":1}");
+}
+
 int main(const int argc, char **const argv)
 {
     setlinebuf(stdout);
@@ -205,6 +235,7 @@ int main(const int argc, char **const argv)
     }
     test_package_between();
     test_first_settings();
+    test_older_counting();
     free(m_Root);
     free(m_Own);
     printf("%d wrong\n", m_Wrong);

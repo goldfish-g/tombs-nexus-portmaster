@@ -164,6 +164,22 @@ static cJSON *taken_before(
     return result;
 }
 
+// Whether TRX could not read what an earlier conversion passed on the way an
+// older TRX wrote it, a volume from 0 to 10 or a number for a word, and wrote
+// what it usually starts with instead. That is not a choice of the player's.
+static bool went_unread(const cJSON *const laid, const cJSON *const usual, const cJSON *const own)
+{
+    if (usual == NULL || !is_same(usual, own)) {
+        return false;
+    }
+    if (cJSON_IsNumber(laid) && cJSON_IsNumber(usual)) {
+        const char *const end = strrchr(laid->string, '_');
+        return end != NULL && strcmp(end, "_volume") == 0 && laid->valuedouble > 1.0;
+    }
+    return cJSON_IsBool(laid) != cJSON_IsBool(usual) || cJSON_IsNumber(laid) != cJSON_IsNumber(usual)
+        || cJSON_IsString(laid) != cJSON_IsString(usual);
+}
+
 // Whether the player set a profile's setting: it stays when the level brings a
 // value for it.
 static bool is_players(
@@ -180,8 +196,9 @@ static bool is_players(
         return true;
     }
     const cJSON *const last = cJSON_GetObjectItemCaseSensitive(before, item->string);
+    const cJSON *const start = cJSON_GetObjectItemCaseSensitive(usual, item->string);
     if (last != NULL) {
-        return !is_same(last, own);
+        return !is_same(last, own) && !went_unread(last, start, own);
     }
     if (is_learned(item->string)) {
         return !is_what_trx_starts_with(item->string, own);
@@ -190,13 +207,18 @@ static bool is_players(
     if (!is_first && before == NULL) {
         return true;
     }
-    const cJSON *const start = cJSON_GetObjectItemCaseSensitive(usual, item->string);
     return start != NULL && !is_same(start, own);
 }
 
-// Settings that say one thing together: where one of them is the player's, both
-// are.
-static const char *const TOGETHER[][2] = { { "fog_start", "fog_end" } };
+// Settings that say one thing together: where one of them is the player's, all
+// of them are.
+static const char *const TOGETHER[][6] = {
+    { "fog_start", "fog_end" },
+    // A level turns up the volume over all others where it turns down the
+    // others, so a player who turned any down keeps them all.
+    { "master_volume", "sound_volume", "music_volume", "ambient_volume", "cutscene_volume",
+      "fmv_volume" },
+};
 
 // The settings to leave as they are, by name: those the player set and what
 // goes with them.
@@ -213,9 +235,12 @@ static cJSON *find_players(
         }
     }
     for (size_t i = 0; i < ARRAY_SIZE(TOGETHER); i++) {
-        if (cJSON_HasObjectItem(kept, TOGETHER[i][0]) || cJSON_HasObjectItem(kept, TOGETHER[i][1])) {
-            cJSON_AddTrueToObject(kept, TOGETHER[i][0]);
-            cJSON_AddTrueToObject(kept, TOGETHER[i][1]);
+        bool is_any = false;
+        for (size_t j = 0; j < ARRAY_SIZE(TOGETHER[i]) && TOGETHER[i][j] != NULL; j++) {
+            is_any = is_any || cJSON_HasObjectItem(kept, TOGETHER[i][j]);
+        }
+        for (size_t j = 0; is_any && j < ARRAY_SIZE(TOGETHER[i]) && TOGETHER[i][j] != NULL; j++) {
+            cJSON_AddTrueToObject(kept, TOGETHER[i][j]);
         }
     }
     return kept;
