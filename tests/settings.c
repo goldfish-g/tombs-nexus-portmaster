@@ -195,6 +195,21 @@ static void test_package_between(void)
         "{\"gamma\":2,\"fps\":30}");
 }
 
+// The two ends of the view distance stay together where the player set one.
+static void test_view_distance(void)
+{
+    const char *const BROUGHT = "{\n  \"fog_start\": 20,\n  \"fog_end\": 100\n}";
+    begin(BROUGHT, NULL);
+    put(profile_file("TR2X.json5"), "{\"fog_start\":22,\"fog_end\":30}");
+    start_with(true);
+    expect("the view distance comes over TRX's own", "{\"fog_start\":20,\"fog_end\":100}");
+
+    begin(BROUGHT, NULL);
+    put(profile_file("TR2X.json5"), "{\"fog_start\":22,\"fog_end\":60}");
+    start_with(true);
+    expect("and stays whole where the player set one end", "{\"fog_start\":22,\"fog_end\":60}");
+}
+
 int main(const int argc, char **const argv)
 {
     setlinebuf(stdout);
@@ -205,6 +220,7 @@ int main(const int argc, char **const argv)
     }
     test_package_between();
     test_first_settings();
+    test_view_distance();
     free(m_Root);
     free(m_Own);
     printf("%d wrong\n", m_Wrong);
