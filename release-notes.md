@@ -14,6 +14,12 @@ It needs the TRX port too, which has
   they came with, and the statistics of old levels show the number of secrets a PC shows.
 - After the last level a builder sent, you see the statistics and the game closes, as
   on a PC.
+- Statistics and credits stand on a grey picture of the level where they did on a PC,
+  and a wall right in front of the camera no longer fills the screen in some old Tomb
+  Raider I levels.
+- Accents are right in old Tomb Raider III levels, in French, Spanish or Polish for
+  example.
+- A level whose title is a flight through its own rooms shows it.
 - Old Tomb Raider II levels show as far as their builder saw them, such as the
   castle across the lake in Tomb Raider II Silver.
 - Lara wears the outfit the builder picked, such as the bomber jacket in The
