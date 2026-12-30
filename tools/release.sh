@@ -16,7 +16,7 @@ REPO=goldfish-g/tombs-nexus-portmaster
 REVISION=r2
 TRX_TAG=portmaster-1.13-r3
 # The consoles this package was tried on; empty for a new one.
-TRIED_ON=
+TRIED_ON="Anbernic RG34SP with muOS"
 
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
